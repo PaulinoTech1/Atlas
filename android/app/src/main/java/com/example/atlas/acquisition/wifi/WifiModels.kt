@@ -40,7 +40,8 @@ data class WifiObservation(
     val sourceElapsedMicros: Long?,
     val sessionStartedElapsedMicros: Long,
     val delivery: WifiDelivery,
-    val sourceApi: String = "WifiManager.getScanResults / ScanResult"
+    val sourceApi: String = "WifiManager.getScanResults / ScanResult",
+    val is80211mcResponder: Boolean = false
 ) {
     fun ageMillis(nowElapsedMicros: Long): Long? = sourceElapsedMicros
         ?.takeIf { it > 0 && it <= nowElapsedMicros }?.let { (nowElapsedMicros - it) / 1000 }
@@ -91,7 +92,7 @@ class WifiScanRateGuard {
     }
 }
 
-class WifiHistoryStore(private val eventLimit: Int = 1024, private val addressLimit: Int = 256) {
+class WifiHistoryStore(private val eventLimit: Int = 8192, private val addressLimit: Int = 2048) {
     init { require(eventLimit > 0 && addressLimit > 0) }
     private val history = ArrayDeque<WifiObservation>()
     private val lastSource = linkedMapOf<String, Long>()

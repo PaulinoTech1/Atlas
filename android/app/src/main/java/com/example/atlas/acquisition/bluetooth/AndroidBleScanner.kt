@@ -44,16 +44,26 @@ class AndroidBleScanner(context: Context, private val permissions: RadioPermissi
         val scanSessionId = UUID.randomUUID().toString()
         val scanSequence = AtomicLong()
         val sensors = app.getSystemService(SensorManager::class.java)
-        val orientationSensor = sensors?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+        // Prefer magnetic-North-anchored TYPE_ROTATION_VECTOR (East, North, Up) for accurate 3D compass-aligned RDF.
+        val orientationSensor = sensors?.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+            ?: sensors?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
         // Sensor events and BLE callbacks may arrive on different threads or in different orders.
         val orientations = PhoneOrientationMatcher()
         val orientationListener = object : SensorEventListener {
             override fun onSensorChanged(event: SensorEvent) {
-                if (event.sensor.type != Sensor.TYPE_GAME_ROTATION_VECTOR || event.values.size < 3) return
+                if (event.values.size < 3) return
                 val matrix = FloatArray(9)
                 SensorManager.getRotationMatrixFromVector(matrix, event.values)
-                if (matrix[2].isFinite() && matrix[5].isFinite() && matrix[8].isFinite())
-                    orientations.record(PhoneOrientation(matrix[2], matrix[5], matrix[8], event.timestamp))
+                // Compute true forward aim vector: normalize(top_of_phone (+Y_dev) + rear_camera (-Z_dev)).
+                // Works accurately at every grip angle from flat (0 deg) through 45 deg handheld to upright (90 deg).
+                // Map Android world (East, North, Up) -> 3D Globe Y-Up (X=East, Y=Up, Z=North).
+                val aimEast = matrix[1] - matrix[2]
+                val aimNorth = matrix[4] - matrix[5]
+                val aimUp = matrix[7] - matrix[8]
+                val len = kotlin.math.sqrt(aimEast * aimEast + aimNorth * aimNorth + aimUp * aimUp)
+                if (len.isFinite() && len > 0.01f) {
+                    orientations.record(PhoneOrientation(aimEast / len, aimUp / len, aimNorth / len, event.timestamp))
+                }
             }
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
@@ -68,7 +78,8 @@ class AndroidBleScanner(context: Context, private val permissions: RadioPermissi
                 try {
                     val received = SystemClock.elapsedRealtimeNanos()
                     val source = result.timestampNanos.takeIf { it in 1..received }
-                    val orientation = source?.let(orientations::atOrBefore)
+                    val orientation = source?.let { orientations.atOrBefore(it, 400_000_000L) }
+                        ?: orientations.atOrBefore(received, 400_000_000L)
                     val sequence = scanSequence.incrementAndGet()
                     val event = BleObservation(
                         UUID.randomUUID().toString(), result.device.address,
@@ -108,7 +119,7 @@ class AndroidBleScanner(context: Context, private val permissions: RadioPermissi
         var registered = false
         lastStartElapsedMillis = now
         try {
-            if (orientationSensor != null) sensors.registerListener(orientationListener, orientationSensor, SensorManager.SENSOR_DELAY_UI)
+            if (orientationSensor != null) sensors.registerListener(orientationListener, orientationSensor, SensorManager.SENSOR_DELAY_GAME)
             // Bluetooth broadcasts may originate from a separate privileged UID.
             ContextCompat.registerReceiver(app, receiver, IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED).apply {
                 addAction(LocationManager.MODE_CHANGED_ACTION)

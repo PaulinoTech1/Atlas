@@ -57,6 +57,7 @@ class AndroidLanDiscovery(context: Context) {
     private val connectivity = context.applicationContext.getSystemService(ConnectivityManager::class.java)
 
     suspend fun connection(): LanConnection {
+        com.example.atlas.security.AtlasSecurityGuards.assertNetworkAllowed("LAN Discovery")
         val pair = withTimeoutOrNull(5_000) {
             callbackFlow<Pair<Network, LinkProperties>> {
                 val callback = object : ConnectivityManager.NetworkCallback() {
@@ -81,12 +82,14 @@ class AndroidLanDiscovery(context: Context) {
         val target = subnet.copy(gatewayAddress = gateway?.takeIf { it in subnet.hosts })
         val probe = LanProbe { host, port, timeout ->
             try {
+                com.example.atlas.security.AtlasSecurityGuards.assertNetworkAllowed("LAN TCP Probe")
                 pair.first.socketFactory.createSocket().use {
                     it.connect(InetSocketAddress(host, port), timeout)
                 }
                 LanProbeResult.CONNECTED
             } catch (_: SocketTimeoutException) { LanProbeResult.TIMEOUT }
             catch (_: ConnectException) { LanProbeResult.NO_CONNECTION }
+            catch (_: SecurityException) { LanProbeResult.ERROR }
             catch (_: IOException) { LanProbeResult.ERROR }
         }
         return LanConnection(target, probe, pair.first)

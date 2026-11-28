@@ -22,6 +22,7 @@ data class WifiUiState(
     val totalRows: Int = 0,
     val history: List<WifiObservation> = emptyList(),
     val connections: List<WifiConnection> = emptyList(),
+    val roaming: WifiRoamingSnapshot = WifiRoamingSnapshot(),
     val request: WifiScanRequest? = null,
     val osScanThrottlingEnabled: Boolean? = null,
     val scanBroadcasts: Int = 0,
@@ -40,25 +41,38 @@ class WifiViewModel(private val repository: WifiSurveyRepository) : ViewModel() 
     private var session: Job? = null
     private var requestJob: Job? = null
 
+    fun setExtendedWalkTest(extended: Boolean) {
+        if (mutable.value.collecting) return
+        val limit = if (extended) EXTENDED_SESSION_LIMIT_MILLIS else SESSION_LIMIT_MILLIS
+        mutable.value = mutable.value.copy(sessionLimitMillis = limit)
+    }
+
     fun start() {
         if (session?.isCompleted == false) return
-        mutable.value = mutable.value.copy(collecting = true, status = "Survey active (60-second maximum)", connections = emptyList(), error = null,
+        val limitMillis = mutable.value.sessionLimitMillis
+        val limitSec = limitMillis / 1000
+        mutable.value = mutable.value.copy(collecting = true, status = "Survey active (${limitSec}-second maximum)", connections = emptyList(), roaming = WifiRoamingSnapshot(), error = null,
             sessionStartedAtMillis = SessionClock.nowMillis())
         session = viewModelScope.launch {
             try {
-                withTimeout(SESSION_LIMIT_MILLIS) {
+                withTimeout(limitMillis) {
                     repository.survey().collect { event ->
                         when (event) {
                             is WifiEvent.Policy -> mutable.value = mutable.value.copy(osScanThrottlingEnabled = event.osScanThrottlingEnabled)
                             is WifiEvent.Results -> {
                                 store.add(event.rows)
+                                val nextRoam = WifiRoamingTracker.update(mutable.value.roaming, mutable.value.connections.lastOrNull(), event.rows)
                                 mutable.value = mutable.value.copy(rows = event.rows, totalRows = event.totalRows, history = store.observations(),
+                                    roaming = nextRoam,
                                     scanBroadcasts = mutable.value.scanBroadcasts + if (event.delivery != WifiDelivery.CACHE_READ) 1 else 0,
                                     updatedBroadcasts = mutable.value.updatedBroadcasts + if (event.delivery == WifiDelivery.UPDATED_BROADCAST) 1 else 0,
                                     error = if (event.delivery == WifiDelivery.NOT_UPDATED_BROADCAST) "Android reported no updated results. Displayed rows may be cached." else null)
                             }
-                            is WifiEvent.Connection -> mutable.value = mutable.value.copy(
-                                connections = (mutable.value.connections.filterNot { it.key == event.value.key } + event.value).takeLast(8))
+                            is WifiEvent.Connection -> {
+                                val nextConns = (mutable.value.connections.filterNot { it.key == event.value.key } + event.value).takeLast(8)
+                                val nextRoam = WifiRoamingTracker.update(mutable.value.roaming, event.value, mutable.value.rows)
+                                mutable.value = mutable.value.copy(connections = nextConns, roaming = nextRoam)
+                            }
                             is WifiEvent.ConnectionLost -> mutable.value = mutable.value.copy(connections = mutable.value.connections.filterNot { it.key == event.key })
                             is WifiEvent.Request -> mutable.value = mutable.value.copy(request = event.value)
                         }
@@ -102,7 +116,10 @@ class WifiViewModel(private val repository: WifiSurveyRepository) : ViewModel() 
         is IllegalStateException -> failure.message ?: "Wi-Fi service unavailable."
         else -> "Wi-Fi survey failed (${failure.javaClass.simpleName})."
     }
-    companion object { const val SESSION_LIMIT_MILLIS = 60_000L }
+    companion object {
+        const val SESSION_LIMIT_MILLIS = 60_000L
+        const val EXTENDED_SESSION_LIMIT_MILLIS = 300_000L
+    }
     class Factory(private val repository: WifiSurveyRepository) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(WifiViewModel::class.java))

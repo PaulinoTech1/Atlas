@@ -1,0 +1,86 @@
+ATLAS BLE / 3D SIGNAL TESTING - NEXT SESSION
+Prepared: 2026-11-05
+
+Purpose
+Test whether Atlas reliably collects BLE signal and phone-orientation evidence during
+a controlled sweep. Do not treat RSSI, Apple manufacturer data, or a point in the
+3D view as a measured AirPods location, distance, or bearing.
+
+Where we stopped
+- Three complete 20-second passive scans ran with the AirPods connected.
+- The scans received 38, 63, and 41 BLE observations. None advertised an
+  AirPods name. Apple manufacturer code appeared in 16, 16, and 19 observations.
+- Android reported an audio profile connected and one bonded AirPods-named
+  device. Its bonded address matched none of the observed BLE addresses.
+- The best Apple-coded series had at most four orientation-paired readings and
+  one usable orientation sector. This does not identify the AirPods advertiser.
+- One earlier attempt stopped when the Pixel screen slept. Waking the phone
+  before the next attempt allowed a full scan.
+- No GATT connection, unpairing, or Bluetooth-setting change was made.
+
+What you will need
+1. The Pixel with Atlas installed, charged, unlocked, and preferably connected
+   by USB for the test log. Bluetooth and Location must be on; Atlas needs its
+   existing Nearby devices and precise location permissions.
+2. The charged AirPods connected in their normal use state. Note whether they
+   are worn, in the case, and whether the case is open. Keep that state fixed
+   during each scan. Do not unpair them for this test.
+3. Space to hold the Pixel in one spot and slowly turn it through a full circle
+   over 20 seconds. Keep the same grip and height; do not walk during a sweep.
+4. Ideally, a separate BLE beacon or peripheral that you own and can identify
+   independently. This gives the 3D analysis a known target. The AirPods' BLE
+   address has not been identified, so an Apple-coded address is not enough.
+5. A note of the room, nearby Apple devices, obstructions, and any change in
+   AirPods or case state. These affect interpretation.
+
+Test sequence
+A. Before scanning, wake the Pixel, open Atlas > Bluetooth, and confirm the
+   app is idle. Check that the AirPods still appear connected in Android.
+B. Run one stationary 20-second BLE scan as a baseline. Record the counts and
+   whether any advertisement explicitly names the AirPods. Do not pick an
+   Apple-coded address as 'the AirPods' based only on manufacturer code.
+C. If a separately identifiable BLE target is available, select its observed
+   address and use 'Start guided 20s sweep'. Keep the Pixel in one place and
+   turn slowly through 360 degrees. Note the start direction and grip.
+D. Allow at least the app's 10-second restart cooldown. Repeat the same sweep
+   once with the same target and setup. Android may require a longer delay.
+   The game rotation frame can drift, so compare repeatability cautiously;
+   sector numbers across scans are not fixed compass bearings.
+E. If you want an AirPods-specific follow-up, plan a separate controlled test
+   of case/earbud state changes. Record each state before scanning. State
+   changes may alter the audio connection or advertising; do not infer identity
+   from one coincident change. No automatic pairing or GATT access is needed.
+F. Press Stop if anything unexpected occurs. At the end, confirm Atlas says
+   the scan ended and no new observations arrive. Leaving Bluetooth or
+   backgrounding Atlas should also stop collection.
+
+Record for each run
+- Start/end time, room, phone grip, target, and AirPods/case state.
+- Total observations and reported addresses; named AirPods observations;
+  Apple-manufacturer observations and number of distinct reported addresses.
+- For the selected address: RSSI range, paired orientation count, missing RSSI
+  or orientation count, callback-order gaps, number of repeated sectors, and
+  sector sample counts/median/spread. Atlas requires at least three readings
+  with median absolute deviation <= 8 dB for a usable sector. One usable
+  sector is insufficient for sweep coverage; four azimuth quadrants are needed
+  for the app's cautious coverage indicator.
+- Any scan error, cooldown, screen sleep, or connection-state change.
+- Screenshots may help review the view. Do not include raw Bluetooth addresses
+  or advertisement payloads in a shared report unless you choose to.
+
+Decision rules
+- Passing acquisition means a bounded foreground scan completes, records
+  real RSSI and orientation samples, and stops cleanly. It does not prove the
+  AirPods were observed.
+- A useful 3D sweep needs repeated, stable readings across the phone's turn.
+  Validate the display against a separately known target before considering
+  any directional interpretation.
+- If no independently tied AirPods advertisement is found, report 'AirPods BLE
+  identity unverified'. A connected audio profile, bonded name, and Apple
+  manufacturer code do not close that gap.
+- Even a good sweep does not establish physical distance or a 3D device
+  coordinate. Do not add a bearing arrow without ground-truth trials in more
+  than one room and phone grip.
+
+When ready, tell me that you can hold and rotate the Pixel. I can start the
+bounded scan and call out the 20-second sweep window.

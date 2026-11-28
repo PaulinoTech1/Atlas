@@ -30,6 +30,10 @@ class NfcViewModel(private val reader: AndroidNfcReader) : ViewModel() {
 
     fun start(owner: Activity, readNdef: Boolean = false) {
         if (mutable.value.reading) return
+        // NFC controller arbitration: Android Reader Mode suppresses HCE; disable HCE cleanly so UI never lies
+        if (NfcHceVault.state.value.enabled) {
+            NfcHceVault.setEnabled(false)
+        }
         mutable.update { it.copy(reading = true, status = "Starting NFC reader…", error = null) }
         try {
             reader.start(owner, readNdef) { tag ->
@@ -85,6 +89,25 @@ class NfcViewModel(private val reader: AndroidNfcReader) : ViewModel() {
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { mutable.update { it.copy(error = "ISO-DEP exchange failed (${failure.javaClass.simpleName}). The tag may have moved, rejected the command, or returned an oversized response.") } }
             finally { mutable.update { it.copy(apduBusy = false) } }
+        }
+    }
+
+    fun writeNdef(isUri: Boolean, content: String) {
+        if (!mutable.value.reading || mutable.value.apduBusy) return
+        val tag = lastTag ?: run { mutable.update { it.copy(error = "Scan a writable NDEF tag first.") }; return }
+        mutable.update { it.copy(apduBusy = true, error = null) }
+        apduJob = viewModelScope.launch {
+            try {
+                operation.withLock {
+                    val result = reader.writeNdef(tag, isUri, content)
+                    if (mutable.value.reading) mutable.update { it.copy(status = result, error = null) }
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) {
+                mutable.update { it.copy(error = failure.message ?: "NDEF write failed (${failure.javaClass.simpleName}).") }
+            } finally {
+                mutable.update { it.copy(apduBusy = false) }
+            }
         }
     }
 

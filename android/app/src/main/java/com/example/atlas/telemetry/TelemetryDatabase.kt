@@ -36,6 +36,7 @@ interface MeasurementDao {
 
     @Query("SELECT COUNT(*) FROM measurements") fun count(): Flow<Int>
     @Query("SELECT COUNT(*) FROM measurements") suspend fun totalCount(): Int
+    @Query("SELECT COUNT(*) FROM measurements WHERE dedupeKey IN (:keys)") suspend fun countByDedupeKeys(keys: List<String>): Int
     @Query("SELECT * FROM measurements ORDER BY eventTimestampMillis DESC, eventId DESC LIMIT 200 OFFSET :offset")
     suspend fun exportPage(offset: Int): List<Measurement>
     @Query("SELECT * FROM measurements ORDER BY eventTimestampMillis DESC, eventId DESC LIMIT 50000")
@@ -54,6 +55,8 @@ interface MeasurementDao {
     suspend fun replayRows(limit: Int): List<Measurement>
     @Query("DELETE FROM measurements WHERE dedupeKey NOT IN (SELECT dedupeKey FROM measurements ORDER BY eventTimestampMillis DESC, eventId DESC LIMIT :limit)")
     suspend fun cap(limit: Int)
+    @Query("DELETE FROM measurements")
+    suspend fun deleteAll()
 }
 
 /** Row of [MeasurementDao.bucketCounts]: [bucket] is eventTimestampMillis / 900000. Not an entity; no schema change. */

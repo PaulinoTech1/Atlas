@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.LocationManager
+import android.net.ConnectivityManager
 import android.os.Build
 import android.os.SystemClock
 import android.telephony.*
@@ -23,12 +24,14 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.resume
 
 class AndroidCellularRepository(context: Context, private val permissions: RadioPermissionManager) : CellularRepository {
     private val app = context.applicationContext
     private val base = app.getSystemService(TelephonyManager::class.java)
     private val subscriptions = app.getSystemService(SubscriptionManager::class.java)
+    private val connectivity = app.getSystemService(ConnectivityManager::class.java)
     private val rate = CellUpdateRateGuard()
 
     private fun preflight() {
@@ -47,6 +50,14 @@ class AndroidCellularRepository(context: Context, private val permissions: Radio
         } catch (_: SecurityException) { throw SecurityException("Android denied active subscription access.") }
     }
 
+    private fun isEmbeddedSim(subId: Int?): Boolean? {
+        if (subId == null) return null
+        return try {
+            subscriptions?.activeSubscriptionInfoList?.firstOrNull { it.subscriptionId == subId }?.isEmbedded
+        } catch (_: SecurityException) { null }
+        catch (_: Exception) { null }
+    }
+
     override fun observe(subscriptionId: Int?) = callbackFlow<CellularEvent> {
         preflight()
         val choices = active()
@@ -55,6 +66,18 @@ class AndroidCellularRepository(context: Context, private val permissions: Radio
         else choices.firstOrNull { it.id == SubscriptionManager.getDefaultDataSubscriptionId() } ?: choices.firstOrNull()
         val manager = selected?.let { base!!.createForSubscriptionId(it.id) } ?: base!!
         val started = SystemClock.elapsedRealtime()
+        val lastDataState = AtomicReference(
+            try { CellularMapper.dataStateLabel(manager.dataState) } catch (_: Exception) { "Unknown" }
+        )
+        val lastDataNetType = AtomicReference(
+            try { CellularValues.technology(manager.dataNetworkType) } catch (_: SecurityException) { "Unknown" } catch (_: Exception) { "Unknown" }
+        )
+        val lastDataActivity = AtomicReference(
+            try { CellularMapper.dataActivityLabel(manager.dataActivity) } catch (_: Exception) { "Unknown" }
+        )
+        val ntnActive = AtomicBoolean(false)
+        val ntnEligible = AtomicReference<Boolean?>(null)
+
         fun deliver(create: () -> CellularEvent) {
             if (!this@callbackFlow.isActive) return
             try {
@@ -63,6 +86,12 @@ class AndroidCellularRepository(context: Context, private val permissions: Radio
             } catch (_: SecurityException) { close(SecurityException("Android denied cellular callback access.")) }
             catch (failure: IllegalStateException) { close(failure) }
         }
+
+        fun deliverOptional(create: () -> CellularEvent) {
+            if (!this@callbackFlow.isActive) return
+            try { trySend(create()) } catch (_: Exception) { }
+        }
+
         val callback = object : TelephonyCallback(), TelephonyCallback.CellInfoListener,
             TelephonyCallback.SignalStrengthsListener, TelephonyCallback.ServiceStateListener, TelephonyCallback.DisplayInfoListener {
             override fun onCellInfoChanged(cellInfo: MutableList<CellInfo>) = deliver {
@@ -71,10 +100,54 @@ class AndroidCellularRepository(context: Context, private val permissions: Radio
             override fun onSignalStrengthsChanged(signalStrength: SignalStrength) = deliver { CellularEvent.Signal(CellularMapper.signal(signalStrength, selected?.id)) }
             override fun onServiceStateChanged(serviceState: ServiceState) = deliver { CellularEvent.Service(CellularMapper.service(serviceState)) }
             override fun onDisplayInfoChanged(telephonyDisplayInfo: TelephonyDisplayInfo) = deliver {
-                CellularEvent.Display(DisplayReport(CellularValues.technology(telephonyDisplayInfo.networkType),
-                    CellularValues.carrierHint(telephonyDisplayInfo.overrideNetworkType), System.currentTimeMillis()))
+                val roaming = if (Build.VERSION.SDK_INT >= 34) {
+                    try { telephonyDisplayInfo.isRoaming } catch (_: Exception) { false }
+                } else false
+                CellularEvent.Display(DisplayReport(
+                    CellularValues.technology(telephonyDisplayInfo.networkType),
+                    CellularValues.carrierHint(telephonyDisplayInfo.overrideNetworkType),
+                    System.currentTimeMillis(),
+                    roaming
+                ))
             }
         }
+
+        val extraCallbacks = mutableListOf<TelephonyCallback>()
+        val enabledExtra = mutableListOf<String>()
+        val restrictedExtra = mutableListOf<String>()
+
+        fun tryRegisterExtra(label: String, cb: TelephonyCallback) {
+            try {
+                manager.registerTelephonyCallback(app.mainExecutor, cb)
+                extraCallbacks += cb
+                enabledExtra += label
+            } catch (_: SecurityException) {
+                restrictedExtra += label
+            } catch (_: Exception) {
+                restrictedExtra += "$label (unsupported)"
+            }
+        }
+
+        fun buildProfile(): ModemProfileReport = ModemProfileReport(
+            simOperatorName = try { manager.simOperatorName?.takeIf { it.isNotBlank() } } catch (_: Exception) { null },
+            networkOperatorName = try { manager.networkOperatorName?.takeIf { it.isNotBlank() } } catch (_: Exception) { null },
+            specificCarrierName = try { manager.simSpecificCarrierIdName?.toString()?.takeIf { it.isNotBlank() } } catch (_: Exception) { null },
+            simCountryIso = try { manager.simCountryIso?.uppercase()?.takeIf { it.isNotBlank() } } catch (_: Exception) { null },
+            networkCountryIso = try { manager.networkCountryIso?.uppercase()?.takeIf { it.isNotBlank() } } catch (_: Exception) { null },
+            voiceNetworkType = try { CellularValues.technology(manager.voiceNetworkType) } catch (_: SecurityException) { "Unknown" } catch (_: Exception) { "Unknown" },
+            dataNetworkType = try { CellularValues.technology(manager.dataNetworkType) } catch (_: SecurityException) { "Unknown" } catch (_: Exception) { "Unknown" },
+            activeModemCount = try { manager.activeModemCount } catch (_: Exception) { null },
+            supportedModemCount = try { manager.supportedModemCount } catch (_: Exception) { null },
+            isEmbeddedSim = isEmbeddedSim(selected?.id),
+            isDataEnabled = try { manager.isDataEnabled } catch (_: SecurityException) { null } catch (_: Exception) { null },
+            isConcurrentVoiceData = try { manager.isConcurrentVoiceAndDataSupported } catch (_: Exception) { null },
+            isNetworkRoaming = try { manager.isNetworkRoaming } catch (_: Exception) { null },
+            isSatelliteNtn = ntnActive.get(),
+            satelliteEligible = ntnEligible.get(),
+            enabledListeners = enabledExtra.toList(),
+            restrictedListeners = restrictedExtra.toList()
+        )
+
         val subscriptionListener = object : SubscriptionManager.OnSubscriptionsChangedListener() {
             override fun onSubscriptionsChanged() {
                 if (!this@callbackFlow.isActive) return
@@ -95,6 +168,8 @@ class AndroidCellularRepository(context: Context, private val permissions: Radio
         fun cleanup() {
             try { if (callbackRegistered) manager.unregisterTelephonyCallback(callback) }
             finally {
+                extraCallbacks.forEach { cb -> try { manager.unregisterTelephonyCallback(cb) } catch (_: Exception) { } }
+                extraCallbacks.clear()
                 try { if (subscriptionRegistered) subscriptions?.removeOnSubscriptionsChangedListener(subscriptionListener) }
                 finally { if (receiverRegistered) app.unregisterReceiver(locationReceiver) }
             }
@@ -112,7 +187,80 @@ class AndroidCellularRepository(context: Context, private val permissions: Radio
             if (selected != null) {
                 try { manager.registerTelephonyCallback(app.mainExecutor, callback); callbackRegistered = true }
                 catch (_: SecurityException) { throw SecurityException("Android denied cellular listener registration.") }
+
+                // Independent deep radio callbacks — each guarded so OS restrictions never disrupt core collection.
+                tryRegisterExtra("PhysicalChannelConfig (CA)", object : TelephonyCallback(), TelephonyCallback.PhysicalChannelConfigListener {
+                    override fun onPhysicalChannelConfigChanged(configs: MutableList<PhysicalChannelConfig>) {
+                        deliverOptional { CellularEvent.PhysicalChannels(CellularMapper.physicalChannels(configs), System.currentTimeMillis()) }
+                    }
+                })
+                tryRegisterExtra("DataActivity & State", object : TelephonyCallback(),
+                    TelephonyCallback.DataActivityListener, TelephonyCallback.DataConnectionStateListener {
+                    override fun onDataActivity(direction: Int) {
+                        lastDataActivity.set(CellularMapper.dataActivityLabel(direction))
+                        deliverOptional {
+                            CellularEvent.DataLink(CellularMapper.snapshotDataLink(
+                                connectivity, lastDataState.get(), lastDataNetType.get(), lastDataActivity.get()
+                            ))
+                        }
+                    }
+                    override fun onDataConnectionStateChanged(state: Int, networkType: Int) {
+                        lastDataState.set(CellularMapper.dataStateLabel(state))
+                        lastDataNetType.set(CellularValues.technology(networkType))
+                        deliverOptional {
+                            CellularEvent.DataLink(CellularMapper.snapshotDataLink(
+                                connectivity, lastDataState.get(), lastDataNetType.get(), lastDataActivity.get()
+                            ))
+                        }
+                    }
+                })
+                tryRegisterExtra("BarringInfo (3GPP ACB)", object : TelephonyCallback(), TelephonyCallback.BarringInfoListener {
+                    override fun onBarringInfoChanged(barringInfo: BarringInfo) {
+                        deliverOptional { CellularEvent.Barring(CellularMapper.barring(barringInfo)) }
+                    }
+                })
+                tryRegisterExtra("RegistrationFailed", object : TelephonyCallback(), TelephonyCallback.RegistrationFailedListener {
+                    override fun onRegistrationFailed(
+                        cellIdentity: CellIdentity, chosenPlmn: String, domain: Int, causeCode: Int, additionalCauseCode: Int
+                    ) {
+                        val dom = when (domain) {
+                            NetworkRegistrationInfo.DOMAIN_CS -> "CS"
+                            NetworkRegistrationInfo.DOMAIN_PS -> "PS"
+                            NetworkRegistrationInfo.DOMAIN_CS_PS -> "CS+PS"
+                            else -> "Domain($domain)"
+                        }
+                        deliverOptional {
+                            CellularEvent.RegistrationReject(
+                                RegistrationRejectEvent(dom, chosenPlmn.takeIf { it.isNotBlank() }, causeCode, System.currentTimeMillis())
+                            )
+                        }
+                    }
+                })
+                if (Build.VERSION.SDK_INT >= 37) {
+                    tryRegisterExtra("Satellite NTN", object : TelephonyCallback(), TelephonyCallback.CarrierRoamingNtnListener {
+                        override fun onCarrierRoamingNtnModeChanged(active: Boolean) {
+                            ntnActive.set(active)
+                            deliverOptional { CellularEvent.ModemProfile(buildProfile()) }
+                        }
+                        override fun onCarrierRoamingNtnEligibleStateChanged(eligible: Boolean) {
+                            ntnEligible.set(eligible)
+                            deliverOptional { CellularEvent.ModemProfile(buildProfile()) }
+                        }
+                    })
+                }
             }
+
+            // Immediate hardware modem profile & data link snapshots
+            trySend(CellularEvent.ModemProfile(buildProfile()))
+            trySend(CellularEvent.DataLink(CellularMapper.snapshotDataLink(
+                connectivity, lastDataState.get(), lastDataNetType.get(), lastDataActivity.get()
+            )))
+            try {
+                manager.signalStrength?.let { sig ->
+                    trySend(CellularEvent.Signal(CellularMapper.signal(sig, selected?.id)))
+                }
+            } catch (_: Exception) { }
+
             val cached = try { manager.allCellInfo } catch (_: SecurityException) { throw SecurityException("Android denied cached cell information.") }
             if (cached != null) trySend(CellularEvent.Cells(CellularMapper.batch(cached, null, CellDelivery.DEVICE_CACHE, started)))
             else trySend(CellularEvent.Update(CellUpdateResult(CellRequestStatus.MODEM_ERROR, "Device-wide cell cache is unavailable (null); waiting for permitted reports.")))
@@ -127,7 +275,7 @@ class AndroidCellularRepository(context: Context, private val permissions: Radio
         awaitClose {
             cleanup()
         }
-    }.buffer(32, BufferOverflow.DROP_OLDEST).flowOn(Dispatchers.IO)
+    }.buffer(64, BufferOverflow.DROP_OLDEST).flowOn(Dispatchers.IO)
 
     override suspend fun requestUpdate(subscriptionId: Int): CellUpdateResult = withContext(Dispatchers.IO) {
         preflight()

@@ -37,6 +37,7 @@ class AndroidGattClient(context: Context) : GattClient {
         disconnect()
         mutable.value = GattState(address = address, status = "Connecting", busy = true)
         try {
+            com.example.atlas.security.AtlasSecurityGuards.assertActiveRfTxAllowed("BLE GATT Connection")
             val adapter = app.getSystemService(BluetoothManager::class.java)?.adapter
             check(adapter?.isEnabled == true) { "Bluetooth is disabled or unavailable." }
             val device = adapter.getRemoteDevice(address)
@@ -47,7 +48,9 @@ class AndroidGattClient(context: Context) : GattClient {
             } else legacyConnect(device)
             checkNotNull(connection) { "Android did not create a GATT connection." }
             armTimeout(30_000)
-        } catch (denied: SecurityException) { fail(failureLabel(denied)) }
+        } catch (denied: SecurityException) {
+            fail(if (denied.message?.contains("App TX/Net Lock", ignoreCase = true) == true) denied.message!! else failureLabel(denied))
+        }
         catch (failure: Exception) { fail(failureLabel(failure)) }
     }
 

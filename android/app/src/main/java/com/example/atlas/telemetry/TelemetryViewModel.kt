@@ -57,9 +57,25 @@ class TelemetryViewModel(private val repository: TelemetryRepository) : ViewMode
     fun configure(value: StoragePreferences) = operation("Storage preferences update failed") {
         "Storage preferences saved. ${UiText.retentionResult(repository.configure(value))}."
     }
-    fun export(uri: Uri?, redact: Boolean) {
-        if (uri == null) { mutable.update { it.copy(message = "Export cancelled; no document written.") }; return }
-        operation("Export failed before writing; the chosen document was not written") { "Exported ${repository.export(uri, redact)} records (${if (redact) "identifiers redacted" else "includes identifiers"})." }
+    fun export(uri: Uri?, redact: Boolean, requireEncryption: Boolean = false, passphraseChars: CharArray? = null) {
+        if (uri == null) {
+            com.example.atlas.security.AtlasSecurityGuards.wipeChars(passphraseChars)
+            mutable.update { it.copy(message = "Export cancelled; no document written.") }
+            return
+        }
+        if (requireEncryption && (passphraseChars == null || passphraseChars.size < 8)) {
+            com.example.atlas.security.AtlasSecurityGuards.wipeChars(passphraseChars)
+            mutable.update { it.copy(error = "Encrypted export aborted: passphrase unavailable — no document was written.") }
+            return
+        }
+        val encrypted = requireEncryption || passphraseChars != null
+        val encTag = if (encrypted) "AES-256-GCM encrypted (ATLS_EXP1)" else "plain JSON"
+        operation("Export failed before writing; the chosen document was not written") {
+            "Exported ${repository.export(uri, redact, requireEncryption, passphraseChars)} records ($encTag · ${if (redact) "identifiers redacted" else "includes identifiers"})."
+        }
+    }
+    fun exportAuthDenied(reason: String) {
+        mutable.update { it.copy(error = "Unredacted export blocked — fresh authentication required: $reason") }
     }
     fun exportUnavailable() { mutable.update { it.copy(error = "No document picker is available. Export was not started.") } }
     /** B5: preview for the retention confirmation dialog; null if storage could not be read. Deletes nothing. */

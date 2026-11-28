@@ -1,4 +1,6 @@
 <resources>
     <string name="app_name">Atlas RF</string>
     <string name="permission_settings_help">If Android no longer shows a permission prompt, use App permission settings to review access.</string>
+    <string name="atlas_hce_service_desc">Atlas RF Virtual NFC Type 4 Token Emulator</string>
+    <string name="atlas_hce_aid_group_desc">Atlas RF NDEF &amp; Diagnostic Tokens (Non-Payment)</string>
 </resources>

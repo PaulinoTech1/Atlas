@@ -32,8 +32,14 @@ import com.example.atlas.ui.viz.ReplayChart
 import com.example.atlas.replay.ReplayState
 import androidx.compose.ui.unit.dp
 import com.example.atlas.acquisition.bluetooth.*
+import com.example.atlas.acquisition.bluetooth.spatial.BluetoothOperationalMode
+import com.example.atlas.acquisition.bluetooth.spatial.BluetoothSpatialUiState
+import com.example.atlas.acquisition.bluetooth.spatial.BluetoothSpatialViewModel
+import com.example.atlas.acquisition.optical.OpticalAssetUiState
 import com.example.atlas.model.RadioCapability
 import com.example.atlas.model.PermissionState
+import com.example.atlas.tpu.RfBrainResult
+import com.example.atlas.tpu.RfBrainUiState
 
 fun LazyListScope.bluetoothContent(
     radio: RadioCapability,
@@ -47,8 +53,35 @@ fun LazyListScope.bluetoothContent(
     requestPermissions: () -> Unit,
     requestStatePermission: () -> Unit,
     openSettings: () -> Unit,
-    replay: ReplayState? = null
+    replay: ReplayState? = null,
+    rfBrainState: RfBrainUiState? = null,
+    onTpuSelfTest: (() -> Unit)? = null,
+    onTpuRelease: (() -> Unit)? = null,
+    deviceVisibleLimit: Int = 25,
+    onDeviceVisibleLimitChange: (Int) -> Unit = {},
+    historyVisibleLimit: Int = 25,
+    onHistoryVisibleLimitChange: (Int) -> Unit = {},
+    spatialVm: BluetoothSpatialViewModel? = null,
+    spatialState: BluetoothSpatialUiState? = null,
+    opticalState: OpticalAssetUiState? = null,
+    onOpenOpticalScreen: () -> Unit = {},
+    rangingPermissionGranted: Boolean = false,
+    onRequestRangingPermission: () -> Unit = {}
 ) {
+    if (spatialVm != null && spatialState != null) {
+        bluetoothSpatialModeBar(spatialVm, spatialState)
+        if (spatialState.mode != BluetoothOperationalMode.DISCOVERY) {
+            bluetoothSpatialModeContent(
+                spatialVm = spatialVm,
+                spatialState = spatialState,
+                opticalState = opticalState,
+                onOpenOpticalScreen = onOpenOpticalScreen,
+                onRequestRangingPermission = onRequestRangingPermission,
+                rangingPermissionGranted = rangingPermissionGranted
+            )
+            return
+        }
+    }
     val permissionsGranted = missingPermissions.isEmpty()
     // B1: control first (fixes "Start BLE scan" sitting below the first screen), then access, results, caveats.
     radioControlItem(state.scanning) {
@@ -68,6 +101,7 @@ fun LazyListScope.bluetoothContent(
             BleControls(state, viewModel, permissionsGranted)
             StatusText(state.status)
             state.error?.let { DiagnosticNotice("BLE", it) }
+            WhatIsThisButton(AtlasToolGuide.BLE_SCANNER)
         }
     }
     item(key = "ble-access") {
@@ -94,10 +128,30 @@ fun LazyListScope.bluetoothContent(
             }
     }
     item(key = "ble-results") {
+        val env = remember(state.history) { BleProtocolDecoder.assessEnvironment(state.history) }
         ItemColumn {
             SectionTitle("BLE collection")
-            Text("${state.devices.size} retained addresses · ${state.receivedCount} received observations · ${state.history.size}/1024 history entries")
+            Text("${state.devices.size} discovered addresses · ${state.receivedCount} received observations · ${state.history.size} retained history entries")
+            if (env.uniqueAddresses > 0) {
+                val floodNote = if (env.burstWarning) " · BURST / SPAM ACTIVITY DETECTED" else ""
+                Text(
+                    "Rate: ${"%.1f".format(env.packetsPerSecond)} pkt/s · Unnamed ${(env.unnamedRatio * 100).toInt()}%" +
+                        (env.dominantCompanyName?.let { " · Top vendor: $it" } ?: "") + floodNote,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (env.burstWarning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             ClearHistoryControl("Clear BLE history", state.history.isNotEmpty(), state.scanning, unsaved, viewModel::clearHistory)
+        }
+    }
+    if (state.devices.isNotEmpty() && replay == null) {
+        item(key = "ble-defense-watch") {
+            BleDefenseAuditCard(state.devices)
+        }
+    }
+    if (rfBrainState != null && onTpuSelfTest != null && onTpuRelease != null) {
+        item(key = "ble-tpu-brain") {
+            RfBrainCard(rfBrainState, onRunSelfTest = onTpuSelfTest, onRelease = onTpuRelease, compact = false)
         }
     }
     item(key = "ble-orientation-globe") {
@@ -112,15 +166,16 @@ fun LazyListScope.bluetoothContent(
             ExpandableNotice("Connect only to a device you own or are authorized to inspect.",
                 "Connect only to a device you own or are authorized to inspect. No app-driven pairing, writes to characteristic values or automatic reconnection. Protected reads may require Android authorization.")
             Pairs {
-                gatt.serviceUuids.forEach { Text("Service: $it", style = MaterialTheme.typography.bodySmall) }
+                gatt.serviceUuids.forEach { Text("Service: ${GattProfileDecoder.serviceName(it)}", style = MaterialTheme.typography.bodySmall) }
             }
             if (gatt.truncated) Explanation("Service/characteristic list capped at 128 services / 512 characteristics.")
+            WhatIsThisButton(AtlasToolGuide.BLE_GATT_PRO)
         }
     }
     items(gatt.characteristics, key = { "gatt-${it.key}" }) { characteristic ->
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(characteristic.uuid, style = MaterialTheme.typography.titleSmall)
-            Text("Service ${characteristic.serviceUuid}", style = MaterialTheme.typography.bodySmall)
+            Text(GattProfileDecoder.characteristicName(characteristic.uuid), style = MaterialTheme.typography.titleSmall)
+            Text("Service: ${GattProfileDecoder.serviceName(characteristic.serviceUuid)}", style = MaterialTheme.typography.bodySmall)
             Text("Read ${characteristic.readable} · Notify ${characteristic.notifiable} · Indicate ${characteristic.indicatable}")
             if (characteristic.readable) OutlinedButton(
                 onClick = { viewModel.gatt.read(characteristic.key) }, enabled = gatt.ready && !gatt.busy
@@ -131,26 +186,57 @@ fun LazyListScope.bluetoothContent(
                     enabled = gatt.ready && !gatt.busy) { Text(if (enabled) "Disable notifications" else "Enable notifications") }
             }
             gatt.values.firstOrNull { it.key == characteristic.key }?.let {
+                val decoded = GattProfileDecoder.decodeHexPayload(characteristic.uuid, it.hex)
+                Text("Decoded: $decoded", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                 Text("${it.kind} at ${time(it.timestampMillis)}: ${it.hex.ifEmpty { "(empty value)" }}", style = MaterialTheme.typography.bodySmall)
             }
         }
     }
-    // V2: radar above the device list; tapping a dot selects (expands) the same row the list shows.
+    // Signal isolation banner when a BLE device is selected: removes all other signals from radar & list.
+    val isolatedBle = state.selectedAddress?.let { addr -> state.devices.firstOrNull { it.latest.address == addr } }
+    if (isolatedBle != null) {
+        item(key = "ble-isolation-banner") {
+            val label = isolatedBle.latest.advertisement.name?.takeIf { it.isNotBlank() }
+                ?: BleProtocolDecoder.decode(isolatedBle.latest).vendorName?.let { "$it (${isolatedBle.latest.address})" }
+                ?: isolatedBle.latest.address
+            val hiddenCount = (state.devices.size - 1).coerceAtLeast(0)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("ISOLATED BLE SIGNATURE", style = MaterialTheme.typography.labelLarge)
+                    Text("Focusing on $label · $hiddenCount other BLE signal(s) hidden from radar & list.",
+                        style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = { viewModel.select(null) }) {
+                        Text("Clear isolation · Show all (${state.devices.size})")
+                    }
+                }
+            }
+        }
+    }
+    // V2: radar above the device list; when a target is selected, isolate ONLY its dot to remove noise.
     item(key = "ble-radar") {
         if (replay != null) {
             // V5: saved data only, no sweep (nothing is scanning); the device list below stays live.
             ReplayChart(replay, "Bluetooth radar", { it.hasBle }) { frame -> BleRadar(frame.ble, false, null, {}, replay = true) }
         } else {
-            val dots = remember(state.devices) { RadarMath.dots(state.devices) }
+            val radarDevices = if (isolatedBle != null) listOf(isolatedBle) else state.devices
+            val dots = remember(radarDevices) { RadarMath.dots(radarDevices) }
             BleRadar(dots, state.scanning, state.selectedAddress, onSelect = { viewModel.select(it.address) })
         }
     }
     item(key = "ble-signal-locator") {
-        BleSignalLocator(state.history, state.selectedAddress, state.scanning, state.sessionStartedAtMillis,
-            permissionsGranted, state.error, onStart = {
-                viewModel.configure(BleScanConfig(BleScanMode.LOW_LATENCY, 20))
-                viewModel.start()
-            }, onStop = { viewModel.stop("Stopped BLE search") })
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            BleSignalLocator(state.history, state.selectedAddress, state.scanning, state.sessionStartedAtMillis,
+                permissionsGranted, state.error, onStart = {
+                    viewModel.configure(BleScanConfig(BleScanMode.LOW_LATENCY, 20))
+                    viewModel.start()
+                }, onStop = { viewModel.stop("Stopped BLE search") })
+            WhatIsThisButton(AtlasToolGuide.BLE_ORIENTATION_LOCATOR)
+        }
     }
     item {
         ItemColumn {
@@ -166,17 +252,65 @@ fun LazyListScope.bluetoothContent(
     }
     if (state.devices.isEmpty()) item { Explanation("No BLE devices observed. Start a bounded scan; an empty scan is a valid outcome.") }
     val sparklines = RadarMath.sparklines(state.history)
-    val sortedDevices = state.sort.order(state.devices)
-    items(sortedDevices, key = { "device-${it.latest.address}" }) { device ->
+    val sortedDevices = if (isolatedBle != null) listOf(isolatedBle) else state.sort.order(state.devices)
+    val visibleDevices = sortedDevices.take(deviceVisibleLimit.coerceAtLeast(25))
+    if (sortedDevices.isNotEmpty()) {
+        item(key = "ble-device-count") {
+            Text(
+                if (isolatedBle != null) "Isolated 1 of ${state.devices.size} BLE devices"
+                else "Showing ${visibleDevices.size} of ${sortedDevices.size} BLE devices",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+    items(visibleDevices, key = { "device-${it.latest.address}" }) { device ->
         DeviceRow(device, sparklines[device.latest.address].orEmpty(), state.selectedAddress == device.latest.address,
+            rfBrainState?.deviceResults?.get(device.latest.address),
             { viewModel.select(if (state.selectedAddress == device.latest.address) null else device.latest.address) },
             { viewModel.connect(device.latest.address) }, { viewModel.select(device.latest.address) })
     }
+    if (sortedDevices.size > visibleDevices.size) {
+        item(key = "ble-devices-more") {
+            val remaining = sortedDevices.size - visibleDevices.size
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { onDeviceVisibleLimitChange(visibleDevices.size + 25) }) {
+                    Text("More BLE devices (+${minOf(25, remaining)})")
+                }
+                OutlinedButton(onClick = { onDeviceVisibleLimitChange(sortedDevices.size) }) {
+                    Text("Show all (${sortedDevices.size})")
+                }
+            }
+        }
+    } else if (sortedDevices.size > 25) {
+        item(key = "ble-devices-less") {
+            TextButton(onClick = { onDeviceVisibleLimitChange(25) }) { Text("Show fewer BLE devices") }
+        }
+    }
     if (state.selectedAddress != null) {
-        item { SectionTitle("Selected address history (latest 50)") }
-        items(state.history.filter { it.address == state.selectedAddress }.take(50), key = { "event-${it.eventId}" }) {
+        val selectedHistory = state.history.filter { it.address == state.selectedAddress }
+        val visibleHistory = selectedHistory.take(historyVisibleLimit.coerceAtLeast(25))
+        item { SectionTitle("Selected address history (${visibleHistory.size} of ${selectedHistory.size})") }
+        items(visibleHistory, key = { "event-${it.eventId}" }) {
             Text("${time(it.observedAtMillis)} · ${it.rssiDbm?.let { rssi -> "$rssi dBm" } ?: "RSSI unavailable"} · source ${it.sourceElapsedNanos ?: "unavailable"} ns",
                 style = MaterialTheme.typography.bodySmall)
+        }
+        if (selectedHistory.size > visibleHistory.size) {
+            item(key = "ble-history-more") {
+                val rem = selectedHistory.size - visibleHistory.size
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onHistoryVisibleLimitChange(visibleHistory.size + 25) }) {
+                        Text("More history (+${minOf(25, rem)})")
+                    }
+                    TextButton(onClick = { onHistoryVisibleLimitChange(selectedHistory.size) }) {
+                        Text("Show all (${selectedHistory.size})")
+                    }
+                }
+            }
+        } else if (selectedHistory.size > 25) {
+            item(key = "ble-history-less") {
+                TextButton(onClick = { onHistoryVisibleLimitChange(25) }) { Text("Show fewer history entries") }
+            }
         }
     }
     aboutCollection("ble-about", buildList {
@@ -212,14 +346,27 @@ private fun BleControls(state: BluetoothUiState, viewModel: BluetoothViewModel, 
 }
 
 @Composable
-private fun DeviceRow(device: BleDeviceHistory, spark: List<Int>, expanded: Boolean, select: () -> Unit,
-                      connect: () -> Unit, locate: () -> Unit) {
+private fun DeviceRow(device: BleDeviceHistory, spark: List<Int>, expanded: Boolean, tpuResult: RfBrainResult?,
+                      select: () -> Unit, connect: () -> Unit, locate: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     val event = device.latest
+    val decoded = remember(event.eventId) { BleProtocolDecoder.decode(event) }
     Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 1.dp) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(event.advertisement.name?.takeIf { it.isNotBlank() } ?: "Unnamed BLE device", style = MaterialTheme.typography.titleMedium)
-            Text(event.address)
+            Text(event.advertisement.name?.takeIf { it.isNotBlank() } ?: decoded.vendorName?.let { "$it BLE device" } ?: "Unnamed BLE device",
+                style = MaterialTheme.typography.titleMedium)
+            Text("${event.address} · ${decoded.summary}", style = MaterialTheme.typography.bodySmall)
+            if (tpuResult != null) {
+                Text(
+                    "TPU: ${tpuResult.topArchetype} (${(tpuResult.topConfidence * 100).toInt()}%) · " +
+                        "denoised ${tpuResult.denoisedRssiDbm} dBm (${"%.2f".format(tpuResult.latencyMs)} ms)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            if (decoded.details.isNotEmpty()) {
+                Text(decoded.details.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             FlipperSignature.assess(device)?.let { match ->
                 Text(match.label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.tertiary)
                 Text(match.evidence.joinToString(" · ") + ". Advertisements can be spoofed; this does not identify or locate a device.",
@@ -230,14 +377,19 @@ private fun DeviceRow(device: BleDeviceHistory, spark: List<Int>, expanded: Bool
                 Sparkline(spark)
             }
             Text("First: ${time(device.firstSeenMillis)} · Last: ${time(event.observedAtMillis)}", style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(onClick = locate) { Text("Focus in 3D view above") }
-            TextButton(onClick = select) { Text(if (expanded) "Hide advertisement" else "Inspect advertisement") }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = select) { Text(if (expanded) "Show all BLE devices" else "Isolate signal") }
+                if (!expanded) TextButton(onClick = locate) { Text("Focus in 3D view") }
+            }
             if (expanded) {
                 Text("Source elapsed time: ${event.sourceElapsedNanos ?: "unavailable"} ns")
                 Text("Age at arrival: ${event.ageMillis(event.receivedElapsedNanos)?.let { "${it}ms" } ?: "unavailable"}. Retained snapshot; not a live current signal.")
                 Text("Connectable: ${event.connectable}")
-                Text("Advertised services: ${event.advertisement.serviceUuids.joinToString().ifEmpty { "None reported" }}")
-                event.advertisement.manufacturerData.forEach { Text("Manufacturer 0x${it.companyId.toString(16).padStart(4, '0')}: ${it.payloadHex}") }
+                Text("Advertised services: ${event.advertisement.serviceUuids.joinToString { BleProtocolDecoder.uuidLabel(it) }.ifEmpty { "None reported" }}")
+                event.advertisement.manufacturerData.forEach { mfg ->
+                    val co = BleProtocolDecoder.companyName(mfg.companyId)?.let { " ($it)" } ?: ""
+                    Text("Manufacturer 0x${mfg.companyId.toString(16).padStart(4, '0')}$co: ${mfg.payloadHex}")
+                }
                 Text("Advertised Tx power: ${event.advertisement.txPowerDbm?.let { "$it dBm" } ?: "Not reported"}")
                 Text("Scan-result Tx power: ${event.resultTxPowerDbm?.let { "$it dBm" } ?: "Not reported"}; " +
                     "primary PHY code: ${event.primaryPhy ?: "unavailable"}; advertising SID: ${event.advertisingSid ?: "unavailable"}")

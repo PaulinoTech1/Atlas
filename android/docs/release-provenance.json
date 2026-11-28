@@ -1,0 +1,55 @@
+{
+  "_type": "https://in-toto.io/Statement/v1",
+  "predicateType": "https://slsa.dev/provenance/v1",
+  "subject": [
+    {
+      "name": "app/build/outputs/apk/release/app-release-unsigned.apk",
+      "digest": {
+        "sha256": "0783c24db40ab6a9be54b1b1d8a0c150fdaf6062652c8549aa9dd72c2e6c0a4f"
+      },
+      "sizeBytes": 28813256
+    },
+    {
+      "name": "app/build/outputs/apk/debug/app-debug.apk",
+      "digest": {
+        "sha256": "bbb0fec6760b3b34096ff20612e742c0029dd5f38249774661e364d443162026"
+      },
+      "sizeBytes": 66470894
+    }
+  ],
+  "predicate": {
+    "buildDefinition": {
+      "buildType": "https://gradle.org/android-application-build/v1",
+      "externalParameters": {
+        "applicationId": "com.example.atlas",
+        "versionName": "0.7.0-preview",
+        "versionCode": 3,
+        "reproducibleArchiveOrder": true,
+        "preserveFileTimestamps": false
+      },
+      "resolvedDependenciesCount": 16,
+      "declaredComponentsCount": 31
+    },
+    "runDetails": {
+      "metadata": {
+        "finishedOn": "2026-11-28T14:36:51Z",
+        "archiveChecks": {
+          "release_unsigned": {
+            "entryCount": 503,
+            "normalizedTimestampEntries": 503,
+            "containsSqlCipherArm64": true
+          },
+          "debug": {
+            "entryCount": 600,
+            "normalizedTimestampEntries": 600,
+            "containsSqlCipherArm64": true
+          }
+        },
+        "scopeLimits": [
+          "Offline baseline script: compares local Gradle cache SHA-256 against committed docs/dependency-checksums.sha256 (TOFU baseline, not upstream PGP/Sigstore verification).",
+          "No live CVE/advisory database lookup performed in this offline script; run tools/dependency_advisory_audit.py against resolved Gradle dependencies (or osv-scanner --sbom=docs/sbom.cdx.json) before release."
+        ]
+      }
+    }
+  }
+}

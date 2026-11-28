@@ -20,5 +20,6 @@ local.properties
 /phase6-*.log
 /preview-*.log
 /*.log
+/ux-v-perms-before.txt
 # Physical telemetry exports contain signal and timing data even when identifiers are redacted.
 /docs/evidence/**/*export*.json

@@ -162,9 +162,15 @@ private fun HistoryFilter(vm: TelemetryViewModel, radio: String, onRadio: (Strin
 /**
  * B5: Settings in sections: Export, Retention (with a confirmation before anything is deleted), Permissions, About.
  */
-fun LazyListScope.storageSettings(state: TelemetryUiState, vm: TelemetryViewModel, onExport: (Boolean) -> Unit, openAppSettings: () -> Unit) {
+fun LazyListScope.storageSettings(
+    state: TelemetryUiState,
+    vm: TelemetryViewModel,
+    onExport: (Boolean) -> Unit,
+    openAppSettings: () -> Unit,
+    onEncryptedExport: (Boolean) -> Unit = { _ -> }
+) {
     storageStatus(state)
-    item(key = "settings-export") { ExportSection(state, vm, onExport) }
+    item(key = "settings-export") { ExportSection(state, vm, onExport, onEncryptedExport) }
     item(key = "settings-retention") { RetentionSection(state, vm) }
     item(key = "settings-permissions") {
         SectionCard {
@@ -176,14 +182,20 @@ fun LazyListScope.storageSettings(state: TelemetryUiState, vm: TelemetryViewMode
 }
 
 @Composable
-private fun ExportSection(state: TelemetryUiState, vm: TelemetryViewModel, onExport: (Boolean) -> Unit) {
+private fun ExportSection(
+    state: TelemetryUiState,
+    vm: TelemetryViewModel,
+    onExport: (Boolean) -> Unit,
+    onEncryptedExport: (Boolean) -> Unit
+) {
     // Local until "Use as default" is pressed: toggling only affects the next export (the export test toggles it).
     var redact by rememberSaveable(state.preferences.redactExport) { mutableStateOf(state.preferences.redactExport) }
     var confirmFullExport by rememberSaveable { mutableStateOf(false) }
+    var encryptExport by rememberSaveable { mutableStateOf(false) }
     SectionCard {
         SectionTitle("Private telemetry storage")
         ExpandableNotice("Saved identifiers stay in the app sandbox; exported copies leave it.",
-            "Saved identifiers stay in the app sandbox. Backup is disabled. Exports are copied to your chosen provider and are no longer governed by app retention.")
+            "Saved identifiers stay in the app sandbox. Backup is disabled. Exports are copied to your chosen provider (including cloud-backed SAF providers) and are no longer governed by app retention. Unredacted exports require fresh biometric authentication.")
         // The whole row is the switch (label first, Switch last) so the label is clickable and TalkBack reads one control.
         Row(
             Modifier.fillMaxWidth()
@@ -196,22 +208,47 @@ private fun ExportSection(state: TelemetryUiState, vm: TelemetryViewModel, onExp
             Text("Redact identifiers and all metadata in exports", Modifier.weight(1f))
             Switch(checked = redact, onCheckedChange = null, enabled = !state.busy && state.loaded)
         }
-        if (!redact) Text("Full exports include observed device/network/cell identifiers, names and advertisement metadata. Share only intentionally.", color = MaterialTheme.colorScheme.error)
+        Row(
+            Modifier.fillMaxWidth()
+                .toggleable(value = encryptExport, enabled = !state.busy && state.loaded, role = Role.Switch, onValueChange = { encryptExport = it })
+                .testTag("export-encrypt-toggle")
+                .padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Encrypt export with passphrase (AES-256-GCM)", Modifier.weight(1f))
+            Switch(checked = encryptExport, onCheckedChange = null, enabled = !state.busy && state.loaded)
+        }
+        if (encryptExport) {
+            Text("Passphrase is collected inside a FLAG_SECURE prompt AFTER choosing the destination file — never downgraded to plain JSON.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+        }
+        if (!redact) Text("Full exports include observed device/network/cell identifiers, names and advertisement metadata, and require fresh biometric authentication.", color = MaterialTheme.colorScheme.error)
         if (state.loaded && redact != state.preferences.redactExport) {
             TextButton(onClick = { vm.setRedactExportDefault(redact) }, enabled = !state.busy) { Text("Use this choice by default") }
         }
-        OutlinedButton(onClick = { if (redact) onExport(true) else confirmFullExport = true }, enabled = state.loaded && !state.busy) {
-            Text(if (redact) "Export redacted JSON" else "Export JSON including identifiers")
+        val canStart = state.loaded && !state.busy
+        fun dispatchExport(redacted: Boolean) {
+            if (encryptExport) onEncryptedExport(redacted) else onExport(redacted)
+        }
+        OutlinedButton(onClick = { if (redact) dispatchExport(true) else confirmFullExport = true }, enabled = canStart) {
+            Text(
+                when {
+                    encryptExport && redact -> "Export encrypted redacted JSON"
+                    encryptExport && !redact -> "Export encrypted JSON with identifiers"
+                    redact -> "Export redacted JSON"
+                    else -> "Export JSON including identifiers"
+                }
+            )
         }
         if (confirmFullExport) {
             AlertDialog(
                 onDismissRequest = { confirmFullExport = false },
                 title = { Text("Export identifiers?") },
-                text = { Text("This copy includes saved Bluetooth addresses, Wi-Fi network identifiers, cell identifiers, names and advertisement metadata. The chosen document provider controls the exported file. Continue only if you intend to share this information.") },
+                text = { Text("This copy includes saved Bluetooth addresses, Wi-Fi network identifiers, cell identifiers, names and advertisement metadata. Fresh biometric/PIN authentication is required before opening the document picker.") },
                 confirmButton = {
-                    TextButton(enabled = state.loaded && !state.busy, onClick = {
+                    TextButton(enabled = canStart, onClick = {
                         confirmFullExport = false
-                        onExport(false)
+                        dispatchExport(false)
                     }) { Text("Choose export location") }
                 },
                 dismissButton = { TextButton(onClick = { confirmFullExport = false }) { Text("Cancel") } }

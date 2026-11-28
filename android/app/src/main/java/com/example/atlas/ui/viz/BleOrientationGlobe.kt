@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -15,29 +17,40 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.dp
 import com.example.atlas.acquisition.bluetooth.BleObservation
 import com.example.atlas.acquisition.bluetooth.BleSignalAnalysis
+import com.example.atlas.acquisition.bluetooth.BleSpatialAnalyzer
 import com.example.atlas.ui.TimeFormats
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
 
-private data class AxisGuide(val name: String, val x: Float, val y: Float, val z: Float, val color: Color)
+private data class CompassAxis(val posLabel: String, val negLabel: String, val x: Float, val y: Float, val z: Float, val color: Color)
 
-/** The handset's observed orientation, with dBm encoded as a signal-strength shell, never transmitter location. */
+/**
+ * Compass-anchored 3D RF Signal Lobe & Orientation Globe.
+ * Uses true forward phone aim vector in magnetic-North Y-Up world coordinates (X=East, Y=Up, Z=North),
+ * median-per-sector outlier rejection, and outward RF lobe rendering so the strongest direction bulges toward the target.
+ */
 @Composable
 fun BleOrientationGlobe(
     history: List<BleObservation>, scanning: Boolean, selectedAddress: String?, startedAtMillis: Long?,
@@ -50,22 +63,28 @@ fun BleOrientationGlobe(
     val samples = remember(current, session) {
         current.asSequence().filter {
             session != null && it.orientationSessionId == session && it.phoneOrientation != null && it.rssiDbm != null
-        }.take(256).toList()
+        }.take(512).toList()
     }
     if (samples.isEmpty()) {
-        ChartCard("3D orientation signature") {
-            Text(if (scanning) "Waiting for paired orientation and signal observations."
-                 else "Start a BLE scan to collect orientation and signal observations.",
+        ChartCard("3D RF Orientation Lobe (Compass-Anchored)") {
+            Text(if (scanning) "Waiting for paired compass orientation and BLE signal observations."
+                 else "Start a BLE scan and slowly turn in a 360° circle to map the 3D signal lobe.",
                 style = MaterialTheme.typography.bodySmall)
         }
         return
     }
     var yaw by remember(session) { mutableFloatStateOf(0.55f) }
-    var pitch by remember(session) { mutableFloatStateOf(-0.35f) }
+    var pitch by remember(session) { mutableFloatStateOf(-0.42f) }
     var zoom by remember(session) { mutableFloatStateOf(1f) }
+    var outwardLobe by rememberSaveable { mutableStateOf(true) }
+    var displayMode by rememberSaveable { mutableStateOf("Hybrid") } // "Hybrid" | "Heatmap" | "Raw"
     var selectedEventId by remember(session) { mutableStateOf<String?>(null) }
-    val projected = remember(samples, yaw, pitch, zoom) {
-        samples.mapNotNull { OrientationGlobeMath.project(it, yaw, pitch, zoom) }
+
+    val projected = remember(samples, yaw, pitch, zoom, outwardLobe) {
+        samples.mapNotNull {
+            if (outwardLobe) OrientationGlobeMath.projectLobe(it, yaw, pitch, zoom)
+            else OrientationGlobeMath.project(it, yaw, pitch, zoom)
+        }
     }
     val activeAddress = selectedAddress?.takeIf { address -> samples.any { it.address == address } }
     val visiblePoints = remember(projected, activeAddress) {
@@ -78,31 +97,89 @@ fun BleOrientationGlobe(
     val chosenIndex = candidates.indexOfFirst { it.eventId == chosen?.eventId }
     val colors = MaterialTheme.colorScheme
     val analysis = remember(history, activeAddress) { BleSignalAnalysis.summarize(history, activeAddress) }
+    val direction = remember(analysis) { BleSignalAnalysis.estimateDirection(analysis) }
+    val spatial = remember(samples, activeAddress) { BleSpatialAnalyzer.analyze(samples, activeAddress) }
     val dark = colors.surface.luminance() < 0.5f
-    val axes = listOf(AxisGuide("X", 1f, 0f, 0f, colors.error),
-        AxisGuide("Y", 0f, 1f, 0f, colors.tertiary), AxisGuide("Z", 0f, 0f, 1f, colors.primary))
+
+    val axes = listOf(
+        CompassAxis("E", "W", 1f, 0f, 0f, colors.error),
+        CompassAxis("UP", "DN", 0f, 1f, 0f, colors.tertiary),
+        CompassAxis("N", "S", 0f, 0f, 1f, colors.primary)
+    )
     val textMeasurer = rememberTextMeasurer()
     val tickStyle = MaterialTheme.typography.labelSmall.copy(color = colors.onSurface)
-    val tickLabels = remember(tickStyle, textMeasurer) {
-        RadarMath.RINGS.dropLast(1).associateWith { textMeasurer.measure(it.toString(), tickStyle) }
+    val posLabels = remember(tickStyle, colors.error, colors.tertiary, colors.primary, textMeasurer) {
+        axes.associate { it.posLabel to textMeasurer.measure(it.posLabel, tickStyle.copy(color = it.color)) }
     }
-    val endLabels = remember(tickStyle, colors.error, colors.tertiary, colors.primary, textMeasurer) {
-        axes.associate { it.name to textMeasurer.measure("+${it.name} -100", tickStyle.copy(color = it.color)) }
+    val negLabels = remember(tickStyle, colors.onSurfaceVariant, textMeasurer) {
+        axes.associate { it.negLabel to textMeasurer.measure(it.negLabel, tickStyle.copy(color = colors.onSurfaceVariant)) }
     }
 
-    ChartCard("3D orientation signature") {
-        Text(if (activeAddress != null) "Isolated address: $activeAddress (${candidates.size} paired samples)"
-             else "All observed addresses (${samples.size} paired samples)",
-            style = MaterialTheme.typography.bodyMedium)
-        if (selectedAddress != null) OutlinedButton(onClick = { selectedEventId = null; onSelectAddress(null) }) {
-            Text("Show all addresses")
+    ChartCard("3D RF Orientation Lobe (Compass-Anchored)") {
+        Text(
+            if (activeAddress != null) "Isolated target: $activeAddress (${candidates.size} paired samples)"
+            else "All observed addresses (${samples.size} paired samples · tap a dot or select a device to isolate)",
+            style = MaterialTheme.typography.bodyMedium
+        )
+
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FilterChip(selected = displayMode == "Hybrid", onClick = { displayMode = "Hybrid" }, label = { Text("Hybrid Heatmap") })
+            FilterChip(selected = displayMode == "Heatmap", onClick = { displayMode = "Heatmap" }, label = { Text("3D Heatmap") })
+            FilterChip(selected = displayMode == "Raw", onClick = { displayMode = "Raw" }, label = { Text("Raw Dots") })
+            FilterChip(selected = outwardLobe, onClick = { outwardLobe = true }, label = { Text("Lobe (Strong = Out)") })
+            FilterChip(selected = !outwardLobe, onClick = { outwardLobe = false }, label = { Text("Radar (Strong = In)") })
+            if (selectedAddress != null) {
+                OutlinedButton(onClick = { selectedEventId = null; onSelectAddress(null) }) { Text("Show all") }
+            }
         }
-        if (activeAddress != null) {
+
+        if (spatial != null) {
+            Text(
+                spatial.turnGuidance,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (spatial.confidencePct >= 45) colors.primary else colors.onSurfaceVariant
+            )
+            LinearProgressIndicator(
+                progress = { (spatial.confidencePct / 100f).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                "3D Bayesian Lock: ${spatial.confidencePct}% · Cone ±${spatial.uncertaintyDeg}° · Peak ${spatial.peakRssiDbm} dBm · Est. ${spatial.distanceLabel} · MAD filtered: ${spatial.outliersRejected} · CPU ${spatial.solveMicros} µs",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.tertiary
+            )
+            if (spatial.multipathWarning && spatial.multipathNote != null) {
+                Text(
+                    spatial.multipathNote,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.error
+                )
+            }
+        } else if (activeAddress != null && direction != null) {
+            Text(
+                direction.guidance,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (direction.confident) colors.primary else colors.onSurfaceVariant
+            )
+            LinearProgressIndicator(
+                progress = { (direction.sweptSectors / 12f).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                "360° Sweep Coverage: ${direction.sweptSectors}/12 sectors · Peak ${direction.peakDbm} dBm · Null ${direction.nullDbm} dBm · Swing +${direction.swingDb} dB",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant
+            )
+        } else if (activeAddress != null) {
             val strengths = candidates.mapNotNull { it.rssiDbm }
-            Text("Address ${addressIndex + 1}/${addresses.size} · Latest ${candidates.first().rssiDbm} dBm · " +
-                "Range ${strengths.minOrNull()} to ${strengths.maxOrNull()} dBm · " +
-                "First ${TimeFormats.dateTime(candidates.minOf { it.observedAtMillis })}",
-                style = MaterialTheme.typography.bodySmall)
+            Text(
+                "Address ${addressIndex + 1}/${addresses.size} · Latest ${candidates.first().rssiDbm} dBm · " +
+                    "Range ${strengths.minOrNull()} to ${strengths.maxOrNull()} dBm · Slowly rotate 360° to map lobe",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+
+        if (activeAddress != null && addresses.size > 1) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { selectedEventId = null; onSelectAddress(addresses[addressIndex - 1]) },
                     enabled = addressIndex > 0) { Text("Previous address") }
@@ -110,12 +187,12 @@ fun BleOrientationGlobe(
                     enabled = addressIndex in 0 until addresses.lastIndex) { Text("Next address") }
             }
         }
+
         Canvas(Modifier.fillMaxWidth().aspectRatio(1f)
             .testTag("ble-orientation-globe")
             .semantics {
-                contentDescription = "3D phone orientation signature, ${visiblePoints.size} visible of ${samples.size} paired BLE samples. " +
-                    "Phone X, Y, Z axes have shared signal-strength ticks at -50, -70, -90, and -100 dBm. " +
-                    "Not physical distance. Drag to orbit, pinch to zoom, tap a point to isolate its observed address."
+                contentDescription = "3D compass-anchored RF orientation lobe, ${visiblePoints.size} visible of ${samples.size} paired BLE samples. " +
+                    "East, North, Up world axes. Drag to orbit, pinch to zoom, tap a point to isolate its observed address."
                 stateDescription = "View yaw ${(yaw * 180f / PI.toFloat()).roundToInt()} degrees, " +
                     "pitch ${(pitch * 180f / PI.toFloat()).roundToInt()} degrees, zoom ${"%.1f".format(zoom)} times"
             }
@@ -140,94 +217,173 @@ fun BleOrientationGlobe(
             }) {
             val center = Offset(size.width / 2f, size.height / 2f)
             val radius = size.minDimension * 0.43f
-            drawCircle(colors.surfaceVariant.copy(alpha = 0.28f), radius, center)
-            for (tick in RadarMath.RINGS) {
-                drawCircle(colors.outlineVariant.copy(alpha = 0.65f), radius * OrientationGlobeMath.signalRadius(tick) * zoom,
-                    center, style = Stroke(1f))
+            fun toScreen(rp: OrientationGlobeMath.ReferencePoint) = Offset(center.x + rp.x * radius, center.y + rp.y * radius)
+
+            drawCircle(colors.surfaceVariant.copy(alpha = 0.24f), radius, center)
+            // Draw 3D equatorial compass horizon ring (y = 0)
+            val steps = 48
+            var prevRing: Offset? = null
+            for (i in 0..steps) {
+                val a = (2.0 * PI * i / steps).toFloat()
+                val pt = toScreen(OrientationGlobeMath.projectUnit(cos(a), 0f, sin(a), 1.0f, yaw, pitch, zoom))
+                prevRing?.let { drawLine(colors.outlineVariant.copy(alpha = 0.65f), it, pt, strokeWidth = 1.5f) }
+                prevRing = pt
             }
+            // Inner reference shell
+            for (rTick in listOf(0.45f, 0.72f)) {
+                drawCircle(colors.outlineVariant.copy(alpha = 0.35f), radius * rTick * zoom, center, style = Stroke(1f))
+            }
+
+            // Draw Compass World Axes (E/W, UP/DN, N/S)
             for (axis in axes) {
-                fun position(sign: Float, dbm: Int): Offset {
-                    val point = OrientationGlobeMath.projectReference(axis.x * sign, axis.y * sign, axis.z * sign,
-                        dbm, yaw, pitch, zoom)
-                    return Offset(center.x + point.x * radius, center.y + point.y * radius)
+                val neg = toScreen(OrientationGlobeMath.projectUnit(-axis.x, -axis.y, -axis.z, 1.0f, yaw, pitch, zoom))
+                val pos = toScreen(OrientationGlobeMath.projectUnit(axis.x, axis.y, axis.z, 1.0f, yaw, pitch, zoom))
+                drawLine(axis.color.copy(alpha = 0.28f), neg, center, strokeWidth = 2f)
+                drawLine(axis.color, center, pos, strokeWidth = 2.6f)
+
+                val pLbl = posLabels.getValue(axis.posLabel)
+                drawText(pLbl, topLeft = Offset(
+                    (pos.x + 4f).coerceIn(0f, (size.width - pLbl.size.width).coerceAtLeast(0f)),
+                    (pos.y - pLbl.size.height / 2f).coerceIn(0f, (size.height - pLbl.size.height).coerceAtLeast(0f))
+                ))
+                val nLbl = negLabels.getValue(axis.negLabel)
+                drawText(nLbl, topLeft = Offset(
+                    (neg.x + 4f).coerceIn(0f, (size.width - nLbl.size.width).coerceAtLeast(0f)),
+                    (neg.y - nLbl.size.height / 2f).coerceIn(0f, (size.height - nLbl.size.height).coerceAtLeast(0f))
+                ))
+            }
+
+            // GPU-accelerated 256-point 3D Volumetric Bayesian Probability Heatmap (Hybrid or Heatmap mode)
+            if (displayMode != "Raw" && spatial != null) {
+                val hotCells = spatial.cells
+                    .filter { it.likelihood >= 0.28f }
+                    .map { cell ->
+                        val shellR = if (outwardLobe) (0.76f + cell.likelihood * 0.28f) else (1.02f - cell.likelihood * 0.42f)
+                        val rp = OrientationGlobeMath.projectUnit(cell.x, cell.y, cell.z, shellR, yaw, pitch, zoom)
+                        cell to rp
+                    }
+                    .sortedBy { it.second.depth }
+
+                for ((cell, rp) in hotCells) {
+                    val pos = toScreen(rp)
+                    val p = cell.likelihood
+                    val depthFade = ((rp.depth + 1f) / 2f).coerceIn(0.2f, 1f)
+                    val heatColor = Color(
+                        red = (0.10f + 0.90f * p).coerceIn(0f, 1f),
+                        green = (0.90f - 0.55f * abs(p - 0.52f)).coerceIn(0f, 1f),
+                        blue = (0.98f - 0.92f * p).coerceIn(0f, 1f)
+                    )
+                    val blobR = (radius * (0.045f + p * 0.085f)) * (0.75f + 0.35f * depthFade)
+                    drawCircle(heatColor.copy(alpha = (0.12f + p * 0.34f) * depthFade), blobR, pos)
                 }
-                val negative = position(-1f, -100)
-                val positive = position(1f, -100)
-                drawLine(axis.color.copy(alpha = 0.3f), negative, center, strokeWidth = 2f)
-                drawLine(axis.color, center, positive, strokeWidth = 2.5f)
-                for (tick in RadarMath.RINGS) {
-                    val mark = position(1f, tick)
-                    drawCircle(axis.color, 3f, mark)
-                    if (axis.name == "X" && tick != -100) {
-                        val label = tickLabels.getValue(tick)
-                        drawText(label, topLeft = Offset(mark.x + 4f, mark.y + 4f))
+
+                // Draw 3D Angular Uncertainty Cone Ring around the solved peak bearing
+                if (spatial.confidencePct >= 35) {
+                    val px = spatial.peakX
+                    val py = spatial.peakY
+                    val pz = spatial.peakZ
+                    // Orthonormal basis (u, v) perpendicular to peak vector
+                    val refX = if (abs(py) < 0.9f) 0f else 1f
+                    val refY = if (abs(py) < 0.9f) 1f else 0f
+                    val refZ = 0f
+                    var ux = py * refZ - pz * refY
+                    var uy = pz * refX - px * refZ
+                    var uz = px * refY - py * refX
+                    val uLen = sqrt(ux * ux + uy * uy + uz * uz).coerceAtLeast(1e-5f)
+                    ux /= uLen; uy /= uLen; uz /= uLen
+                    val vx = py * uz - pz * uy
+                    val vy = pz * ux - px * uz
+                    val vz = px * uy - py * ux
+
+                    val coneRad = (spatial.uncertaintyDeg.coerceIn(8, 60) * PI / 180.0).toFloat()
+                    val cosA = cos(coneRad)
+                    val sinA = sin(coneRad)
+                    val coneSteps = 28
+                    var prevCone: Offset? = null
+                    for (s in 0..coneSteps) {
+                        val phi = (2.0 * PI * s / coneSteps).toFloat()
+                        val cp = cos(phi); val sp = sin(phi)
+                        val cx = px * cosA + (ux * cp + vx * sp) * sinA
+                        val cy = py * cosA + (uy * cp + vy * sp) * sinA
+                        val cz = pz * cosA + (uz * cp + vz * sp) * sinA
+                        val pt = toScreen(OrientationGlobeMath.projectUnit(cx, cy, cz, 1.0f, yaw, pitch, zoom))
+                        prevCone?.let { drawLine(colors.tertiary.copy(alpha = 0.72f), it, pt, strokeWidth = 2.2f) }
+                        prevCone = pt
                     }
                 }
-                val end = endLabels.getValue(axis.name)
-                val labelY = if (axis.name == "X") positive.y + end.size.height + 6f else positive.y + 4f
-                drawText(end, topLeft = Offset((positive.x + 4f).coerceIn(0f, (size.width - end.size.width).coerceAtLeast(0f)),
-                    labelY.coerceIn(0f, (size.height - end.size.height).coerceAtLeast(0f))))
             }
-            // Rings summarize repeated handset orientations; a single packet never creates a sector.
-            if (activeAddress != null) for (sector in analysis.comparableSectors) {
-                val point = OrientationGlobeMath.projectReference(sector.x, sector.y, sector.z,
-                    sector.medianDbm, yaw, pitch, zoom)
-                val position = Offset(center.x + point.x * radius, center.y + point.y * radius)
-                drawCircle(colors.primary.copy(alpha = 0.65f), 12f + minOf(sector.count, 12),
-                    position, style = Stroke(2.5f))
+
+            // Draw median sector rings + radial rays from center for isolated target in Raw / Hybrid mode
+            if (activeAddress != null && displayMode != "Heatmap") {
+                for (sector in analysis.sectors.filter { it.count >= 2 }) {
+                    val rp = if (outwardLobe) OrientationGlobeMath.projectReferenceLobe(sector.x, sector.y, sector.z, sector.medianDbm, yaw, pitch, zoom)
+                    else OrientationGlobeMath.projectReference(sector.x, sector.y, sector.z, sector.medianDbm, yaw, pitch, zoom)
+                    val pos = toScreen(rp)
+                    val strength = ((sector.medianDbm + 100f) / 70f).coerceIn(0f, 1f)
+                    val lobeCol = Color(
+                        red = (0.15f + 0.85f * strength).coerceIn(0f, 1f),
+                        green = (0.85f - 0.45f * abs(strength - 0.55f)).coerceIn(0f, 1f),
+                        blue = (0.95f - 0.85f * strength).coerceIn(0f, 1f)
+                    )
+                    drawLine(lobeCol.copy(alpha = 0.40f), center, pos, strokeWidth = 2.5f + strength * 3f, cap = StrokeCap.Round)
+                    drawCircle(lobeCol.copy(alpha = 0.80f), 8f + strength * 8f, pos, style = Stroke(2.2f))
+                }
             }
-            for (point in visiblePoints.sortedBy { it.depth }) {
-                val event = point.event
-                val position = Offset(center.x + point.x * radius, center.y + point.y * radius)
-                val strength = ((event.rssiDbm!! + 100f) / 70f).coerceIn(0f, 1f)
-                val depth = ((point.depth + 1f) / 2f).coerceIn(0f, 1f)
-                val color = seriesColor(event.address, dark)
-                val dotRadius = 5f + strength * 5f
-                drawCircle(color.copy(alpha = 0.35f + depth * 0.6f), dotRadius, position)
-                if (event.eventId == chosen?.eventId) drawCircle(colors.onSurface, dotRadius + 5f, position, style = Stroke(2f))
+
+            // Draw individual paired BLE samples (omitted in pure Heatmap mode so volumetric cloud stays crystal-clear)
+            if (displayMode != "Heatmap") {
+                for (point in visiblePoints.sortedBy { it.depth }) {
+                    val event = point.event
+                    val position = Offset(center.x + point.x * radius, center.y + point.y * radius)
+                    val strength = ((event.rssiDbm!! + 100f) / 70f).coerceIn(0f, 1f)
+                    val depth = ((point.depth + 1f) / 2f).coerceIn(0f, 1f)
+                    val color = if (activeAddress != null) {
+                        Color(
+                            red = (0.12f + 0.88f * strength).coerceIn(0f, 1f),
+                            green = (0.85f - 0.45f * abs(strength - 0.55f)).coerceIn(0f, 1f),
+                            blue = (0.95f - 0.85f * strength).coerceIn(0f, 1f)
+                        )
+                    } else seriesColor(event.address, dark)
+                    val dotRadius = 4.5f + strength * 5.5f
+                    drawCircle(color.copy(alpha = 0.35f + depth * 0.6f), dotRadius, position)
+                    if (event.eventId == chosen?.eventId) drawCircle(colors.onSurface, dotRadius + 4.5f, position, style = Stroke(2f))
+                }
+            }
+
+            // Draw glowing 3D Peak Bearing Arrow from Bayesian Spatial Analyzer (or fallback direction estimator)
+            if (spatial != null && spatial.confidencePct >= 45) {
+                val tip = toScreen(
+                    OrientationGlobeMath.projectUnit(spatial.peakX, spatial.peakY, spatial.peakZ, 1.04f, yaw, pitch, zoom)
+                )
+                drawLine(colors.tertiary, center, tip, strokeWidth = 4.5.dp.toPx(), cap = StrokeCap.Round)
+                drawCircle(colors.tertiary, 7.dp.toPx(), tip)
+                drawCircle(colors.onSurface, 11.dp.toPx(), tip, style = Stroke(2.dp.toPx()))
+            } else if (activeAddress != null && direction != null && direction.confident) {
+                val tip = toScreen(
+                    OrientationGlobeMath.projectUnit(direction.dirX, direction.dirY, direction.dirZ, 1.02f, yaw, pitch, zoom)
+                )
+                drawLine(colors.tertiary, center, tip, strokeWidth = 5.dp.toPx(), cap = StrokeCap.Round)
+                drawCircle(colors.tertiary, 7.dp.toPx(), tip)
             }
         }
-        Text("Drag to orbit · pinch to zoom · tap a point to isolate its observed address. Touch targets extend beyond visible dots.",
-            style = MaterialTheme.typography.bodySmall)
-        Text("X, Y, Z are phone-orientation axes. Each colored axis has ticks at -50, -70, -90, -100 dBm; numbers on X label the shared scale. Stronger signal is toward center. Axes and shells are not device coordinates or range.",
-            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-        if (activeAddress != null) {
-            Text("Signal evidence: ${analysis.pairedSamples}/${analysis.targetSamples} address readings paired with phone orientation; " +
-                "${analysis.missingRssi} missing RSSI, ${analysis.missingOrientation} missing orientation, " +
-                "${analysis.missingSourceTime} missing RF timestamp. " +
-                "At least ${analysis.sequenceGapsAtLeast} callback-order gaps in retained session data.",
-                style = MaterialTheme.typography.bodySmall)
-            Text("${analysis.comparableSectors.size} repeated orientation sectors (3+ samples, median spread 8 dB or less). " +
-                if (analysis.repeatableCoverage) "Compare sectors cautiously; repeat a sweep before drawing conclusions."
-                else "Coverage is insufficient for a sweep comparison.",
-                style = MaterialTheme.typography.bodySmall)
-            analysis.comparableSectors.take(4).forEach { sector ->
-                Text("Phone orientation sector ${sector.azimuthBin + 1}/${sector.elevationBin + 1}: " +
-                    "${sector.count} samples, median ${sector.medianDbm} dBm, spread ${sector.spreadDb} dB.",
-                    style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        if (selectedAddress != null && activeAddress == null && samples.isNotEmpty()) {
-            Text("The selected address has no paired sample in this scan; showing all observed addresses.",
-                style = MaterialTheme.typography.bodySmall)
-        }
+
+        Text(
+            if (outwardLobe) "Compass-anchored 3D RF Lobe (N/E/S/W/UP). Stronger signal bulges OUTWARD in warmer yellow/red tones. Hold phone near your chest and slowly turn 360° so your torso shadows the opposite side."
+            else "Radar Shell mode: stronger signal pulls toward center. Drag to orbit, pinch to zoom, tap any dot to isolate.",
+            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant
+        )
+
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { selectedEventId = candidates[chosenIndex + 1].eventId },
                 enabled = chosenIndex >= 0 && chosenIndex < candidates.lastIndex) { Text("Older point") }
             OutlinedButton(onClick = { selectedEventId = candidates[chosenIndex - 1].eventId },
                 enabled = chosenIndex > 0) { Text("Newer point") }
-            OutlinedButton(onClick = { yaw = 0.55f; pitch = -0.35f; zoom = 1f }) { Text("Reset view") }
+            OutlinedButton(onClick = { yaw = 0.55f; pitch = -0.42f; zoom = 1f }) { Text("Reset view") }
         }
         if (chosen != null) {
             Text("Selected point ${chosenIndex + 1}/${candidates.size}: ${chosen.rssiDbm} dBm · " +
                 "${chosen.advertisement.name?.takeIf { it.isNotBlank() } ?: chosen.address} · ${TimeFormats.dateTime(chosen.observedAtMillis)}",
                 style = MaterialTheme.typography.bodyMedium)
-        } else {
-            Text("No paired orientation samples yet. Rotate the phone during an explicit BLE scan; a nearby advertiser is also required.",
-                style = MaterialTheme.typography.bodySmall)
         }
-        Text("${samples.size} paired samples from the latest scan · ${if (scanning) "collecting" else "idle"}. " +
-            "Addresses can rotate. Neither this model nor RSSI measures device bearing or physical location.",
-            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
     }
 }

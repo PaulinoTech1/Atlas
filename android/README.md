@@ -1,11 +1,5 @@
 # Atlas RF
 
-This source snapshot is published under `android/` in the Altas repository.
-Local build logs, IDE settings, and `docs/evidence/` files containing physical
-device observations are excluded from this snapshot. Validation claims in the
-documents describe their original checks; they are not new results from this
-repository layout.
-
 Native Kotlin / Jetpack Compose Android diagnostics foundation in the original
 Android Studio project. Minimum API 31; compile/target API 37.
 

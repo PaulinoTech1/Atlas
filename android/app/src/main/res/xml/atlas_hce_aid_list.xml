@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<host-apdu-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/atlas_hce_service_desc"
+    android:requireDeviceUnlock="true">
+    <!-- Category "other" ONLY: never registers payment/EMV AIDs and never conflicts with Google Wallet. -->
+    <aid-group android:description="@string/atlas_hce_aid_group_desc"
+        android:category="other">
+        <!-- NFC Forum Type 4 Tag NDEF Application AID -->
+        <aid-filter android:name="D2760000850101" />
+        <!-- Atlas Custom Diagnostic Smartcard Test AID (F0 + "ATLAS" + 01) -->
+        <aid-filter android:name="F041544C415301" />
+    </aid-group>
+</host-apdu-service>

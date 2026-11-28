@@ -55,6 +55,8 @@ import com.example.atlas.model.RadioCapability
 import com.example.atlas.model.RadioState
 import com.example.atlas.model.RadioType
 import com.example.atlas.acquisition.bluetooth.BluetoothViewModel
+import com.example.atlas.acquisition.bluetooth.spatial.BluetoothSpatialUiState
+import com.example.atlas.acquisition.bluetooth.spatial.BluetoothSpatialViewModel
 import com.example.atlas.acquisition.wifi.WifiViewModel
 import com.example.atlas.acquisition.wifi.TcpScanViewModel
 import com.example.atlas.acquisition.wifi.LanDiscoveryViewModel
@@ -64,6 +66,12 @@ import com.example.atlas.telemetry.TelemetryViewModel
 import com.example.atlas.telemetry.UnsavedData
 import com.example.atlas.replay.ReplayState
 import com.example.atlas.replay.ReplayViewModel
+import com.example.atlas.acquisition.lab.HardwareLabUiState
+import com.example.atlas.acquisition.lab.HardwareLabViewModel
+import com.example.atlas.acquisition.optical.OpticalAssetUiState
+import com.example.atlas.acquisition.optical.OpticalAssetViewModel
+import com.example.atlas.tpu.RfBrainUiState
+import com.example.atlas.tpu.RfBrainViewModel
 import com.example.atlas.ui.viz.DemoReplaySettings
 import com.example.atlas.ui.viz.ReplayBanner
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -90,13 +98,30 @@ fun AtlasApp(
     localNetworkPermissionsMissing: List<String>,
     cellularPermissionsMissing: List<String>,
     onExport: (Boolean) -> Unit,
+    onEncryptedExport: (Boolean) -> Unit = { _ -> },
     onCellularPermissions: () -> Unit,
     onWifiPermissions: () -> Unit,
     onLocalNetworkPermissions: () -> Unit,
     onBlePermissions: () -> Unit,
     onRequestPermission: (RadioType) -> Unit,
     onAppSettings: () -> Unit,
-    replay: ReplayViewModel? = null
+    replay: ReplayViewModel? = null,
+    rfBrain: RfBrainViewModel? = null,
+    hardwareLab: HardwareLabViewModel? = null,
+    opticalAsset: OpticalAssetViewModel? = null,
+    bluetoothSpatial: BluetoothSpatialViewModel? = null,
+    micPermissionGranted: Boolean = false,
+    advertisePermissionGranted: Boolean = false,
+    locationPermissionGranted: Boolean = false,
+    nearbyWifiPermissionGranted: Boolean = false,
+    rangingPermissionGranted: Boolean = false,
+    cameraPermissionGranted: Boolean = false,
+    onRequestMicPermission: () -> Unit = {},
+    onRequestAdvertisePermission: () -> Unit = {},
+    onRequestLocationPermission: () -> Unit = {},
+    onRequestNearbyWifiPermission: () -> Unit = {},
+    onRequestRangingPermission: () -> Unit = {},
+    onRequestCameraPermission: () -> Unit = {}
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val ble by bluetooth.state.collectAsStateWithLifecycle()
@@ -111,7 +136,19 @@ fun AtlasApp(
     val replayFlow: StateFlow<ReplayState> = remember(replay) { replay?.state ?: MutableStateFlow(ReplayState()) }
     val replayState by replayFlow.collectAsStateWithLifecycle()
     val replayOn = replayState.enabled.takeIf { it }?.let { replayState }
+    val rfBrainFlow: StateFlow<RfBrainUiState> = remember(rfBrain) { rfBrain?.state ?: MutableStateFlow(RfBrainUiState()) }
+    val rfBrainState by rfBrainFlow.collectAsStateWithLifecycle()
+    val labFlow: StateFlow<HardwareLabUiState> = remember(hardwareLab) { hardwareLab?.state ?: MutableStateFlow(HardwareLabUiState()) }
+    val labState by labFlow.collectAsStateWithLifecycle()
+    val opticalFlow: StateFlow<OpticalAssetUiState> = remember(opticalAsset) { opticalAsset?.state ?: MutableStateFlow(OpticalAssetUiState()) }
+    val opticalState by opticalFlow.collectAsStateWithLifecycle()
+    val bsiFlow: StateFlow<BluetoothSpatialUiState> = remember(bluetoothSpatial) { bluetoothSpatial?.state ?: MutableStateFlow(BluetoothSpatialUiState()) }
+    val bsiState by bsiFlow.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableStateOf("Dashboard") }
+    var bleDeviceLimit by rememberSaveable { mutableStateOf(25) }
+    var bleHistoryLimit by rememberSaveable { mutableStateOf(25) }
+    var wifiApLimit by rememberSaveable { mutableStateOf(25) }
+    var labCategory by rememberSaveable { mutableStateOf("All") }
     LaunchedEffect(page, storage.loaded) {
         if (storage.loaded && (page == "History" || page == "Settings")) telemetry.refresh()
     }
@@ -122,7 +159,27 @@ fun AtlasApp(
     val selected = state.radios.firstOrNull { it.type.name == page }
     val bluetoothVisible = selected?.type == RadioType.BLUETOOTH
     DisposableEffect(bluetoothVisible) {
-        onDispose { if (bluetoothVisible) bluetooth.stopAll() }
+        onDispose {
+            if (bluetoothVisible) {
+                bluetooth.stopAll()
+                bluetoothSpatial?.stopSpatialAcquisition("Spatial sensors released — left Bluetooth screen")
+                rfBrain?.release("TPU unloaded — Bluetooth screen inactive (0.00 mW)")
+            }
+        }
+    }
+    LaunchedEffect(bluetoothSpatial, ble.receivedCount, ble.selectedAddress) {
+        if (bluetoothVisible && bluetoothSpatial != null && ble.history.isNotEmpty()) {
+            bluetoothSpatial.ingestBleObservations(ble.devices, ble.history, ble.selectedAddress)
+        }
+    }
+    // Zero-idle-drain TPU lifecycle: classify live BLE targets while scanning, release immediately when scan stops.
+    LaunchedEffect(rfBrain, ble.scanning, ble.receivedCount, ble.selectedAddress) {
+        val brain = rfBrain ?: return@LaunchedEffect
+        if (ble.scanning && ble.devices.isNotEmpty()) {
+            brain.analyzeBatch(ble.devices, ble.history, wifi, cell, ble.selectedAddress)
+        } else if (!ble.scanning && !rfBrainState.busy && rfBrainState.backend != com.example.atlas.tpu.TpuBackendKind.UNLOADED) {
+            brain.release("Scan finished — TPU unloaded (0.00 mW idle)")
+        }
     }
     val wifiVisible = selected?.type == RadioType.WIFI
     DisposableEffect(wifiVisible) {
@@ -135,6 +192,29 @@ fun AtlasApp(
     val nfcVisible = selected?.type == RadioType.NFC
     DisposableEffect(nfcVisible) {
         onDispose { if (nfcVisible) nfc.stop("Stopped — NFC screen inactive") }
+    }
+    val labVisible = page == "Lab"
+    DisposableEffect(labVisible) {
+        onDispose { if (labVisible) hardwareLab?.stopAll() }
+    }
+    val opticalVisible = page == "Optical"
+    DisposableEffect(opticalVisible) {
+        onDispose {
+            if (opticalVisible) {
+                opticalAsset?.stopLiveAcquisition("Rear camera released — left Optical Intelligence")
+                opticalAsset?.clearSensitiveState()
+            }
+        }
+    }
+    LaunchedEffect(opticalVisible, lan.progress, lan.services, wifi.rows, ble.devices, labState.netOps.discovery.services) {
+        if (opticalVisible && opticalAsset != null) {
+            opticalAsset.syncDigitalObservations(
+                lanState = lan,
+                wifiState = wifi,
+                bleDevices = ble.devices,
+                netOpsServices = labState.netOps.discovery.services
+            )
+        }
     }
     val freshnessVisible = wifiVisible || cellularVisible
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -155,10 +235,14 @@ fun AtlasApp(
             blePermissionsMissing, wifiPermissionsMissing, cellularPermissionsMissing)
     }
     fun cue(radio: RadioType) = UnsavedCue(unsavedCounts[radio.name] ?: 0, storage.busy, storage.loaded && storage.error == null)
-    val pageTitle = selected?.type?.title ?: AtlasSection.entries.firstOrNull { it.page == page }?.label ?: page
+    val pageTitle = when {
+        selected != null -> selected.type.title
+        page == "Optical" -> "Optical Intelligence"
+        else -> AtlasSection.entries.firstOrNull { it.page == page }?.label ?: page
+    }
     Scaffold(modifier = Modifier.nestedScroll(topBarScroll.nestedScrollConnection), topBar = {
         Column {
-            AtlasTopBar(pageTitle, onUp = if (selected != null) ({ page = "Dashboard" }) else null, scrollBehavior = topBarScroll)
+            AtlasTopBar(pageTitle, onUp = if (selected != null || page == "Optical") ({ page = "Dashboard" }) else null, scrollBehavior = topBarScroll)
             // V5: persistent on every page while replay is on.
             if (replayOn != null) ReplayBanner(replayOn) { replay?.setEnabled(false) }
         }
@@ -205,14 +289,60 @@ fun AtlasApp(
                 state.error?.let { error -> item { DiagnosticNotice("STATE", error) } }
                 when {
                     page == "Project" -> projectContent()
+                    page == "Optical" && opticalAsset != null -> opticalIntelligenceContent(
+                        viewModel = opticalAsset,
+                        state = opticalState,
+                        cameraPermissionGranted = cameraPermissionGranted,
+                        onRequestCameraPermission = onRequestCameraPermission,
+                        onRefreshDigitalPool = {
+                            opticalAsset.syncDigitalObservations(
+                                lanState = lan,
+                                wifiState = wifi,
+                                bleDevices = ble.devices,
+                                netOpsServices = labState.netOps.discovery.services
+                            )
+                        },
+                        externalDisplays = labState.runtimeDefense.externalDisplays
+                    )
+                    page == "Lab" && hardwareLab != null -> hardwareLabContent(
+                        hardwareLab, labState,
+                        micPermissionGranted = micPermissionGranted,
+                        advertisePermissionGranted = advertisePermissionGranted,
+                        locationPermissionGranted = locationPermissionGranted,
+                        nearbyWifiPermissionGranted = nearbyWifiPermissionGranted,
+                        rangingPermissionGranted = rangingPermissionGranted,
+                        cameraPermissionGranted = cameraPermissionGranted,
+                        onRequestMicPermission = onRequestMicPermission,
+                        onRequestAdvertisePermission = onRequestAdvertisePermission,
+                        onRequestLocationPermission = onRequestLocationPermission,
+                        onRequestNearbyWifiPermission = onRequestNearbyWifiPermission,
+                        onRequestRangingPermission = onRequestRangingPermission,
+                        onRequestCameraPermission = onRequestCameraPermission,
+                        selectedCategory = labCategory, onSelectCategory = { labCategory = it }
+                    )
                     selected?.type == RadioType.BLUETOOTH -> bluetoothContent(
                         selected, bluetooth, ble, gatt, blePermissionsMissing, radioNotice, cue(RadioType.BLUETOOTH), saveAll, onBlePermissions,
-                        { onRequestPermission(RadioType.BLUETOOTH) }, onAppSettings, replayOn
+                        { onRequestPermission(RadioType.BLUETOOTH) }, onAppSettings, replayOn,
+                        rfBrainState = if (rfBrain != null) rfBrainState else null,
+                        onTpuSelfTest = rfBrain?.let { brain -> { brain.runSelfTest() } },
+                        onTpuRelease = rfBrain?.let { brain -> { brain.release() } },
+                        deviceVisibleLimit = bleDeviceLimit,
+                        onDeviceVisibleLimitChange = { bleDeviceLimit = it },
+                        historyVisibleLimit = bleHistoryLimit,
+                        onHistoryVisibleLimitChange = { bleHistoryLimit = it },
+                        spatialVm = bluetoothSpatial,
+                        spatialState = if (bluetoothSpatial != null) bsiState else null,
+                        opticalState = if (opticalAsset != null) opticalState else null,
+                        onOpenOpticalScreen = { page = "Optical" },
+                        rangingPermissionGranted = rangingPermissionGranted,
+                        onRequestRangingPermission = onRequestRangingPermission
                     )
                     selected?.type == RadioType.WIFI -> wifiContent(
                         selected, wifiSurvey, wifi, tcpScan, tcp, lanDiscovery, lan, wifiPermissionsMissing,
                         localNetworkPermissionsMissing, { wifiNowMicros.value }, radioNotice, cue(RadioType.WIFI), saveAll,
-                        onWifiPermissions, onLocalNetworkPermissions, onAppSettings, replayOn
+                        onWifiPermissions, onLocalNetworkPermissions, onAppSettings, replayOn,
+                        apVisibleLimit = wifiApLimit,
+                        onApVisibleLimitChange = { wifiApLimit = it }
                     )
                     selected?.type == RadioType.CELLULAR -> cellularContent(
                         selected, cellular, cell, cellularPermissionsMissing, { wifiNowMicros.value / 1000 }, radioNotice, cue(RadioType.CELLULAR), saveAll,
@@ -233,7 +363,7 @@ fun AtlasApp(
                     page == "History" -> telemetryHistory(storage, savedHistory, telemetry, UnsavedData.summary(unsavedCounts), saveAll,
                         openOverview = { page = "Dashboard" }, openExport = { page = "Settings" })
                     page == "Settings" -> {
-                        storageSettings(storage, telemetry, onExport, onAppSettings)
+                        storageSettings(storage, telemetry, onExport, onAppSettings, onEncryptedExport)
                         if (replay != null) item(key = "settings-demo-replay") {
                             SectionCard {
                                 SectionTitle("Demo replay")
@@ -296,6 +426,38 @@ fun AtlasApp(
                                 summary = RadioStatus.summaryLine(radio.availability, radio.state, lastMeasurement?.let(::shortTime)),
                                 open = { page = radio.type.name }
                             )
+                        }
+                        if (opticalAsset != null) {
+                            item(key = "overview-optical-oai") {
+                                val shape = MaterialTheme.shapes.medium
+                                Surface(
+                                    Modifier.fillMaxWidth().clip(shape).clickable(onClickLabel = "Open Optical Intelligence") { page = "Optical" },
+                                    shape = shape, tonalElevation = 1.dp
+                                ) {
+                                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                            itemVerticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                            Text("Optical Asset Intelligence", style = MaterialTheme.typography.titleMedium)
+                                            TextButton(onClick = { page = "Optical" }) { Text("Open Optical") }
+                                        }
+                                        Text(
+                                            "Offline Camera2 + ML Kit OCR + ZXing barcodes + LAN/Wi-Fi/BLE asset correlation (${opticalState.inventory.size} saved)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (rfBrain != null) {
+                            item(key = "overview-tpu-brain") {
+                                RfBrainCard(
+                                    state = rfBrainState,
+                                    onRunSelfTest = { rfBrain.runSelfTest() },
+                                    onRelease = { rfBrain.release() },
+                                    compact = true
+                                )
+                            }
                         }
                         item {
                             OutlinedButton(onClick = viewModel::refresh, enabled = !state.refreshing) { Text("Refresh capabilities") }

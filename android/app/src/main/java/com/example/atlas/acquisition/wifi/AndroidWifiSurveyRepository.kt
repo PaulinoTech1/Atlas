@@ -123,11 +123,12 @@ class AndroidWifiSurveyRepository(context: Context, private val permissions: Rad
             val source = wifi!!.scanResults
             val now = SystemClock.elapsedRealtimeNanos() / 1000
             val wall = System.currentTimeMillis()
-            val rows = source.take(256).map { result -> WifiObservation(
+            val rows = source.map { result -> WifiObservation(
                 UUID.randomUUID().toString(), scanSsid(result), WifiValues.bssid(result.BSSID),
                 WifiValues.rssi(result.level), WifiValues.positive(result.frequency), WifiValues.channel(result.frequency),
                 WifiValues.width(result.channelWidth), WifiValues.positive(result.centerFreq0), WifiValues.positive(result.centerFreq1),
-                result.capabilities?.take(2048), wall, now, result.timestamp.takeIf { it > 0 }, sessionStarted, delivery
+                result.capabilities?.take(2048), wall, now, result.timestamp.takeIf { it > 0 }, sessionStarted, delivery,
+                is80211mcResponder = result.is80211mcResponder
             ) }.sortedBy { it.bssid ?: it.ssid ?: "" }
             return WifiEvent.Results(rows, delivery, source.size)
         } catch (_: SecurityException) { throw SecurityException("Android denied cached Wi-Fi results; review location access.") }

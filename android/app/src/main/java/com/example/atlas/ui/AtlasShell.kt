@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.example.atlas.R
 
 enum class AtlasSection(val page: String, val label: String) {
-    OVERVIEW("Dashboard", "Overview"), HISTORY("History", "History"),
+    OVERVIEW("Dashboard", "Overview"), LAB("Lab", "Lab"), HISTORY("History", "History"),
     SETTINGS("Settings", "Settings"), PROJECT("Project", "Project")
 }
 
@@ -100,6 +100,18 @@ private fun NavigationGlyph(section: AtlasSection, color: Color) {
         when (section) {
             AtlasSection.OVERVIEW -> listOf(0.08f to 0.08f, 0.58f to 0.08f, 0.08f to 0.58f, 0.58f to 0.58f).forEach { (x, y) ->
                 drawRect(color, Offset(w * x, h * y), Size(w * 0.32f, h * 0.32f), style = Stroke(stroke))
+            }
+            AtlasSection.LAB -> {
+                val wave = Path().apply {
+                    moveTo(w * 0.05f, h * 0.55f)
+                    lineTo(w * 0.25f, h * 0.55f)
+                    lineTo(w * 0.38f, h * 0.18f)
+                    lineTo(w * 0.55f, h * 0.82f)
+                    lineTo(w * 0.72f, h * 0.35f)
+                    lineTo(w * 0.82f, h * 0.55f)
+                    lineTo(w * 0.95f, h * 0.55f)
+                }
+                drawPath(wave, color, style = Stroke(stroke))
             }
             AtlasSection.HISTORY -> {
                 drawCircle(color, w * 0.4f, center, style = Stroke(stroke))

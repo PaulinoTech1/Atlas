@@ -52,6 +52,7 @@ class AndroidWifiTcpProbe(context: Context) {
     private val connectivity = context.applicationContext.getSystemService(ConnectivityManager::class.java)
 
     suspend fun wifiProbe(): TcpProbe {
+        com.example.atlas.security.AtlasSecurityGuards.assertNetworkAllowed("TCP Port Scanner")
         val network = withTimeoutOrNull(2_000) {
             callbackFlow<Network> {
                 val callback = object : NetworkCallback() {
@@ -66,6 +67,7 @@ class AndroidWifiTcpProbe(context: Context) {
         } ?: throw IllegalStateException("No Wi-Fi network is available. Connect to Wi-Fi before scanning.")
         return TcpProbe { address, timeout ->
             try {
+                com.example.atlas.security.AtlasSecurityGuards.assertNetworkAllowed("TCP Port Probe")
                 network.socketFactory.createSocket().use { it.connect(address, timeout) }
                 TcpProbeResult.OPEN
             } catch (_: SocketTimeoutException) { TcpProbeResult.TIMEOUT }
@@ -87,6 +89,8 @@ class TcpPortScanner(private val probe: TcpProbe) {
         val timedOut = AtomicInteger()
         val errors = AtomicInteger()
         val open = java.util.concurrent.ConcurrentSkipListSet<Int>()
+        val progressLock = Any()
+        var lastReported = 0
         supervisorScope {
             repeat(minOf(TcpScanPolicy.WORKERS, total)) {
                 launch(Dispatchers.IO) {
@@ -104,12 +108,21 @@ class TcpPortScanner(private val probe: TcpProbe) {
                             TcpProbeResult.ERROR -> errors.incrementAndGet()
                         }
                         val count = tested.incrementAndGet()
-                        if (count % 32 == 0 || count == total) onProgress(TcpScanProgress(count, total, open.toList(),
-                            noConnection.get(), timedOut.get(), errors.get()))
+                        if (count % 32 == 0) {
+                            synchronized(progressLock) {
+                                if (count > lastReported) {
+                                    lastReported = count
+                                    onProgress(TcpScanProgress(count, total, open.toList(),
+                                        noConnection.get(), timedOut.get(), errors.get()))
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
-        return TcpScanProgress(tested.get(), total, open.toList(), noConnection.get(), timedOut.get(), errors.get())
+        val finalProgress = TcpScanProgress(tested.get(), total, open.toList(), noConnection.get(), timedOut.get(), errors.get())
+        synchronized(progressLock) { onProgress(finalProgress) }
+        return finalProgress
     }
 }

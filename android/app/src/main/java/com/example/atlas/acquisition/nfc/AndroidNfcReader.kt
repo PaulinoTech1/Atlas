@@ -2,10 +2,13 @@ package com.example.atlas.acquisition.nfc
 
 import android.app.Activity
 import android.content.Context
+import android.nfc.NdefMessage
+import android.nfc.NdefRecord
 import android.nfc.NfcAdapter
 import android.nfc.NfcManager
 import android.nfc.Tag
 import android.nfc.tech.IsoDep
+import android.nfc.tech.MifareUltralight
 import android.nfc.tech.Ndef
 import com.example.atlas.acquisition.bluetooth.hex
 import kotlinx.coroutines.Dispatchers
@@ -72,12 +75,59 @@ class AndroidNfcReader(context: Context) {
                 try { ndef.close() } catch (_: Exception) { /* Tag already gone. */ }
             }
         }
+        var ulPages = emptyList<String>()
+        if (readNdef) {
+            val ul = MifareUltralight.get(tag)
+            if (ul != null) {
+                try {
+                    currentCoroutineContext().ensureActive()
+                    ul.connect()
+                    val pages = mutableListOf<String>()
+                    // Read pages 0..15 (4 calls of readPages(offset) x 4 pages = 64 bytes)
+                    for (startPage in listOf(0, 4, 8, 12)) {
+                        val block = ul.readPages(startPage)
+                        for (p in 0 until 4) {
+                            val slice = block.copyOfRange(p * 4, ((p + 1) * 4).coerceAtMost(block.size))
+                            pages += slice.hex()
+                        }
+                    }
+                    ulPages = pages
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { /* Non-Ultralight or tag left field. */ }
+                finally {
+                    try { ul.close() } catch (_: Exception) {}
+                }
+            }
+        }
+        val ulChip = NfcProtocolDecoder.identifyUltralightChip(ulPages)
         NfcTagReport(
             observedAt, tag.id?.take(16)?.toByteArray()?.hex(), tag.techList.take(32).map { it.substringAfterLast('.') },
             ndef?.type, ndef?.maxSize, ndef?.isWritable, records, ndefStatus,
             iso != null, iso?.maxTransceiveLength, iso?.isExtendedLengthApduSupported,
-            iso?.historicalBytes?.take(64)?.toByteArray()?.hex(), iso?.hiLayerResponse?.take(64)?.toByteArray()?.hex()
+            iso?.historicalBytes?.take(64)?.toByteArray()?.hex(), iso?.hiLayerResponse?.take(64)?.toByteArray()?.hex(),
+            ulPages, ulChip
         )
+    }
+
+    suspend fun writeNdef(tag: Tag, isUri: Boolean, content: String): String = withContext(Dispatchers.IO) {
+        val cleaned = content.trim()
+        require(cleaned.isNotEmpty() && cleaned.length <= 256) { "Enter 1–256 characters to write." }
+        val ndef = checkNotNull(Ndef.get(tag)) { "The last detected tag does not support NDEF writing." }
+        val record = if (isUri) NdefRecord.createUri(cleaned) else NdefRecord.createTextRecord("en", cleaned)
+        val message = NdefMessage(arrayOf(record))
+        val size = message.toByteArray().size
+        currentCoroutineContext().ensureActive()
+        activeNdef = ndef
+        try {
+            ndef.connect()
+            check(ndef.isWritable) { "This tag is read-only / locked." }
+            check(size <= ndef.maxSize) { "Message ($size B) exceeds tag capacity (${ndef.maxSize} B)." }
+            ndef.writeNdefMessage(message)
+            "Wrote ${if (isUri) "URI" else "Text"} NDEF ($size B / ${ndef.maxSize} B max)."
+        } finally {
+            activeNdef = null
+            try { ndef.close() } catch (_: Exception) {}
+        }
     }
 
     suspend fun exchange(tag: Tag, command: ByteArray): ByteArray = withContext(Dispatchers.IO) {

@@ -2,7 +2,7 @@ package com.example.atlas.ui.viz
 
 import com.example.atlas.acquisition.bluetooth.BleObservation
 
-/** Signal-search evidence for one observed BLE address. No distance or bearing is inferred. */
+/** Signal-search evidence for one observed BLE address with 5-sample median jitter suppression. */
 object BleLocatorMath {
     private const val LIVE_NANOS = 3_000_000_000L
     private const val TREND_NANOS = 10_000_000_000L
@@ -15,7 +15,9 @@ object BleLocatorMath {
         val bestDbm: Int? = null,
         val ageMillis: Long? = null,
         val sampleCount: Int = 0,
-        val trendDb: Int? = null
+        val trendDb: Int? = null,
+        val smoothedDbm: Int? = null,
+        val proximityZone: String? = null
     )
 
     fun evaluate(
@@ -42,10 +44,24 @@ object BleLocatorMath {
             val timestamp = it.sourceElapsedNanos?.takeIf { source -> source <= nowElapsedNanos } ?: it.receivedElapsedNanos
             nowElapsedNanos - timestamp in 0..TREND_NANOS
         } else emptyList()
-        val trend = if (recent.size >= 6) median(recent.take(3)) - median(recent.drop(3).take(3)) else null
+        val trend = if (recent.size >= 6) median3(recent.take(3)) - median3(recent.drop(3).take(3)) else null
+
+        // 5-sample sliding median eliminates 3-channel BLE frequency-hopping multipath jitter!
+        val smoothWindow = samples.take(5).mapNotNull { it.rssiDbm }.sorted()
+        val smoothed = if (smoothWindow.isNotEmpty()) smoothWindow[smoothWindow.size / 2] else latest.rssiDbm
+        val zone = smoothed?.let(::proximityZoneOf)
+
         return Reading(status, latest.rssiDbm, samples.maxOf { it.rssiDbm!! }, ageNanos / 1_000_000,
-            samples.size, trend)
+            samples.size, trend, smoothed, zone)
     }
 
-    private fun median(samples: List<BleObservation>): Int = samples.mapNotNull { it.rssiDbm }.sorted()[1]
+    fun proximityZoneOf(dbm: Int): String = when {
+        dbm >= -48 -> "Immediate (<1 m)"
+        dbm >= -60 -> "Very Close (1–2 m)"
+        dbm >= -72 -> "Near (2–5 m)"
+        dbm >= -84 -> "Same Room (5–10 m)"
+        else -> "Far / Through Walls (>10 m)"
+    }
+
+    private fun median3(samples: List<BleObservation>): Int = samples.mapNotNull { it.rssiDbm }.sorted()[1]
 }

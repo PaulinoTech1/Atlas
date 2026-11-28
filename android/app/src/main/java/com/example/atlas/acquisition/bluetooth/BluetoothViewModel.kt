@@ -35,6 +35,19 @@ class BluetoothViewModel(private val scanner: BleScanner, val gatt: GattClient) 
     private val store = BleHistoryStore()
     private var scanJob: Job? = null
 
+    init {
+        // Cross-component lock enforcement: disconnect any active BLE GATT TX link on Main looper when App TX/Net Lock turns ON
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            com.example.atlas.security.AtlasSecurityGuards.airGapMode.collect { locked ->
+                if (locked && (gatt.state.value.ready || gatt.state.value.busy)) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main.immediate) {
+                        gatt.disconnect()
+                    }
+                }
+            }
+        }
+    }
+
     fun configure(config: BleScanConfig) {
         if (!mutable.value.scanning) mutable.value = mutable.value.copy(config = config)
     }

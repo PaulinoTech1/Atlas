@@ -55,7 +55,9 @@ fun LazyListScope.wifiContent(
     requestPermissions: () -> Unit,
     requestLocalNetworkPermissions: () -> Unit,
     openSettings: () -> Unit,
-    replay: ReplayState? = null
+    replay: ReplayState? = null,
+    apVisibleLimit: Int = 25,
+    onApVisibleLimitChange: (Int) -> Unit = {}
 ) {
     val permissionsGranted = missingPermissions.isEmpty()
     radioControlItem(state.collecting) {
@@ -78,7 +80,12 @@ fun LazyListScope.wifiContent(
                     OutlinedButton(onClick = viewModel::requestScan) { Text("Request Wi-Fi scan") }
                 }
             } else {
-                Button(onClick = viewModel::start, enabled = permissionsGranted) { Text("Start Wi-Fi survey") }
+                val extendedWalk = state.sessionLimitMillis >= WifiViewModel.EXTENDED_SESSION_LIMIT_MILLIS
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Button(onClick = viewModel::start, enabled = permissionsGranted) { Text("Start Wi-Fi survey") }
+                    FilterChip(selected = !extendedWalk, onClick = { viewModel.setExtendedWalkTest(false) }, label = { Text("1 min") })
+                    FilterChip(selected = extendedWalk, onClick = { viewModel.setExtendedWalkTest(true) }, label = { Text("5 min walk-test") })
+                }
                 if (!permissionsGranted) Explanation("Grant precise location under Access to start.")
             }
             StatusText(state.status)
@@ -87,6 +94,7 @@ fun LazyListScope.wifiContent(
                 else DiagnosticNotice("WIFI", "${it.status.name}: ${it.message}")
             }
             state.error?.let { DiagnosticNotice("WIFI", it) }
+            WhatIsThisButton(AtlasToolGuide.WIFI_SURVEY)
         }
     }
     item(key = "wifi-access") {
@@ -106,20 +114,63 @@ fun LazyListScope.wifiContent(
             }
     }
     // TCP checks are independent of AP surveying; keep the explicit host tool reachable before the charts.
+    item(key = "wifi-rtt") {
+        WifiRttCard(permissionsGranted, replay != null)
+    }
     item(key = "lan-discovery") {
         LanDiscoveryCard(lanDiscovery, lan, localNetworkPermissionsMissing.isEmpty(), requestLocalNetworkPermissions, replay != null)
     }
     item(key = "tcp-port-scan") {
         TcpPortScanCard(tcpScan, tcp, localNetworkPermissionsMissing.isEmpty(), requestLocalNetworkPermissions, replay != null)
     }
-    // V1: spectrum above the text summary and list; tapping a hump selects the same AP the list expands.
+    // Signal isolation banner when a Wi-Fi AP is selected: removes all other APs from spectrum & list.
+    val isolatedAp = state.selectedBssid?.let { bssid -> state.rows.firstOrNull { it.bssid == bssid } }
+    if (isolatedAp != null) {
+        item(key = "wifi-isolation-banner") {
+            val label = isolatedAp.ssid ?: isolatedAp.bssid ?: "Selected AP"
+            val hiddenCount = (state.rows.size - 1).coerceAtLeast(0)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                shape = MaterialTheme.shapes.medium
+            ) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("ISOLATED WI-FI SIGNATURE", style = MaterialTheme.typography.labelLarge)
+                    Text("Focusing on $label (${isolatedAp.bssid ?: ""}) · $hiddenCount other access point(s) hidden from spectrum & list.",
+                        style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(onClick = { viewModel.select(null) }) {
+                        Text("Clear isolation · Show all (${state.rows.size})")
+                    }
+                }
+            }
+        }
+    }
+    // V1: spectrum above the text summary and list; when an AP is selected, isolate ONLY its channel hump.
     item(key = "wifi-spectrum") {
         if (replay != null) {
             // V5: the chart shows saved data only; the text summary and list below stay live.
             ReplayChart(replay, "Wi-Fi spectrum", { it.hasWifi }) { frame -> WifiSpectrum(frame.wifi, null, {}, replay = true) }
         } else {
-            val aps = remember(state.rows, state.connections) { SpectrumMath.fromRows(state.rows, state.connections) }
-            WifiSpectrum(aps, state.selectedBssid, onSelect = { ap -> ap.bssid?.let(viewModel::select) })
+            val spectrumRows = if (isolatedAp != null) listOf(isolatedAp) else state.rows
+            val aps = remember(spectrumRows, state.connections) { SpectrumMath.fromRows(spectrumRows, state.connections) }
+            WifiSpectrum(aps, state.selectedBssid, onSelect = { ap ->
+                val target = ap.bssid
+                viewModel.select(if (target != null && target == state.selectedBssid) null else target)
+            })
+        }
+    }
+    if (replay == null && (state.roaming.currentBssid != null || state.roaming.roamEvents.isNotEmpty())) {
+        item(key = "wifi-roaming-walktest") {
+            WifiRoamingWalkTestCard(state.roaming)
+        }
+    }
+    if (state.rows.isNotEmpty() && replay == null) {
+        item(key = "wifi-tpu-wireless") {
+            WirelessRfTpuCard(wifiRows = state.rows, wifiConn = state.connections.lastOrNull(), roaming = state.roaming)
+        }
+        item(key = "wifi-defense-watch") {
+            WifiDefenseAuditCard(state.rows)
         }
     }
     item { ItemColumn {
@@ -127,12 +178,19 @@ fun LazyListScope.wifiContent(
         Text("Android scan throttling: ${when (state.osScanThrottlingEnabled) { true -> "Enabled"; false -> "Disabled"; null -> "Not reported" }}")
         ClearHistoryControl("Clear Wi-Fi history", state.rows.isNotEmpty() || state.history.isNotEmpty() || state.connections.isNotEmpty(),
             state.collecting, unsaved, viewModel::clear)
-        Text("${state.rows.size} displayed AP rows / ${state.totalRows} reported · ${state.history.size}/1024 distinct source samples retained")
+        Text("${state.rows.size} access points reported · ${state.history.size} distinct source samples retained")
         Text("${state.updatedBroadcasts} updated platform broadcasts / ${state.scanBroadcasts} total. Broadcasts are shared across apps; an update is not proof this app caused the scan.")
         state.rows.groupingBy { WifiValues.band(it.frequencyMhz) }.eachCount().toSortedMap().forEach { (band, count) -> Text("$band: $count reported rows") }
         Text("AP counts by channel (not channel utilization)", style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
         val channels = state.rows.filter { it.channel != null }.groupingBy { "${WifiValues.band(it.frequencyMhz)} / ${it.channel}" }.eachCount()
         Text(channels.toSortedMap().entries.joinToString(" · ") { "${it.key}: ${it.value}" }.ifEmpty { "No valid channels reported" })
+        val recs = remember(state.rows) { WifiProAnalyzer.recommendChannels(state.rows) }
+        if (recs.isNotEmpty()) {
+            Text("Channel congestion advisor", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            recs.forEach { rec ->
+                Text("${rec.band}: Cleanest Ch ${rec.recommendedChannel} (${rec.score}/100) · ${rec.crowdingNote}", style = MaterialTheme.typography.bodySmall)
+            }
+        }
     } }
     item { ItemColumn {
         SectionTitle("Reported Wi-Fi connections")
@@ -165,30 +223,74 @@ fun LazyListScope.wifiContent(
         if (state.rows.isEmpty()) Explanation("No access points reported. Cache may be empty, or a scan may be pending, restricted or unsupported.")
     } }
     // B8: keyed by BSSID so a rescan updates rows in place (eventId changes every scan); StableKeys never duplicates.
-    val sortedRows = state.sort.order(state.rows)
-    val apKeys = StableKeys.of(sortedRows, { row -> row.bssid?.let { "ap-$it" } }, { row -> "ap-${row.eventId}" })
-    items(sortedRows.size, key = { apKeys[it] }) { index ->
-        val row = sortedRows[index]
+    val sortedRows = if (isolatedAp != null) listOf(isolatedAp) else state.sort.order(state.rows)
+    val visibleRows = sortedRows.take(apVisibleLimit.coerceAtLeast(25))
+    val apKeys = StableKeys.of(visibleRows, { row -> row.bssid?.let { "ap-$it" } }, { row -> "ap-${row.eventId}" })
+    if (sortedRows.isNotEmpty()) {
+        item(key = "wifi-ap-count") {
+            Text(
+                if (isolatedAp != null) "Isolated 1 of ${state.rows.size} access points"
+                else "Showing ${visibleRows.size} of ${sortedRows.size} access points",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+    items(visibleRows.size, key = { apKeys[it] }) { index ->
+        val row = visibleRows[index]
         Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 1.dp) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val vendor = remember(row.bssid) { WifiProAnalyzer.vendorOf(row.bssid) }
                 Text(row.ssid ?: "SSID hidden / unavailable", style = MaterialTheme.typography.titleMedium)
-                Text("BSSID: ${row.bssid ?: "Unavailable / redacted"}")
+                Text("BSSID: ${row.bssid ?: "Unavailable / redacted"}" + (vendor?.let { " · $it" } ?: ""))
                 Text("RSSI: ${row.rssiDbm?.let { "$it dBm" } ?: "Unavailable"} · ${row.frequencyMhz?.let { "$it MHz" } ?: "Frequency unavailable"}")
-                Text("${WifiValues.band(row.frequencyMhz)} · Channel ${row.channel ?: "unavailable"} · Width ${row.channelWidth}")
+                Text("${WifiValues.band(row.frequencyMhz)} · Channel ${row.channel ?: "unavailable"} · Width ${row.channelWidth}" +
+                    if (row.is80211mcResponder) " · 802.11mc RTT" else "")
                 Text("Advertised security: ${row.capabilities?.takeIf { it.isNotBlank() } ?: "Not supplied"}")
                 Text("${row.freshness(nowElapsedMicros()).label} · Age ${row.ageMillis(nowElapsedMicros())?.let { "${it}ms" } ?: "unavailable"}")
                 Text("Delivered: ${wifiTime(row.observedAtMillis)} · ${row.delivery}", style = MaterialTheme.typography.bodySmall)
-                if (row.bssid != null) TextButton(onClick = { viewModel.select(row.bssid) }) { Text("Inspect signal history") }
+                if (row.bssid != null) {
+                    val isIsolated = row.bssid == state.selectedBssid
+                    OutlinedButton(onClick = { viewModel.select(if (isIsolated) null else row.bssid) }) {
+                        Text(if (isIsolated) "Show all access points" else "Isolate & inspect")
+                    }
+                }
                 if (row.bssid != null && row.bssid == state.selectedBssid) {
-                    val samples = state.history.filter { it.bssid == row.bssid }.take(50).asReversed()
-                    SectionTitle("Selected AP signal history")
-                    SignalHistory(samples)
-                    Explanation("Chart: latest 50 actual source observations; list: latest 10. Cache rereads add no samples. Gaps are not filled.")
-                    samples.asReversed().take(10).forEach { sample ->
+                    var sampleLimit by rememberSaveable(row.bssid) { mutableStateOf(15) }
+                    val allSamples = state.history.filter { it.bssid == row.bssid }
+                    val chartSamples = allSamples.take(100).asReversed()
+                    SectionTitle("Selected AP signal history (${allSamples.size} samples)")
+                    SignalHistory(chartSamples)
+                    allSamples.take(sampleLimit).forEach { sample ->
                         Text("${wifiTime(sample.observedAtMillis)} · ${sample.rssiDbm?.let { "$it dBm" } ?: "RSSI unavailable"} · Source ${sample.sourceElapsedMicros ?: "unavailable"} µs", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (allSamples.size > sampleLimit) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { sampleLimit += 25 }) { Text("More samples (+${minOf(25, allSamples.size - sampleLimit)})") }
+                            TextButton(onClick = { sampleLimit = allSamples.size }) { Text("Show all (${allSamples.size})") }
+                        }
+                    } else if (allSamples.size > 15) {
+                        TextButton(onClick = { sampleLimit = 15 }) { Text("Show fewer samples") }
                     }
                 }
             }
+        }
+    }
+    if (sortedRows.size > visibleRows.size) {
+        item(key = "wifi-ap-more") {
+            val remaining = sortedRows.size - visibleRows.size
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { onApVisibleLimitChange(visibleRows.size + 25) }) {
+                    Text("More access points (+${minOf(25, remaining)})")
+                }
+                OutlinedButton(onClick = { onApVisibleLimitChange(sortedRows.size) }) {
+                    Text("Show all (${sortedRows.size})")
+                }
+            }
+        }
+    } else if (sortedRows.size > 25) {
+        item(key = "wifi-ap-less") {
+            TextButton(onClick = { onApVisibleLimitChange(25) }) { Text("Show fewer access points") }
         }
     }
     aboutCollection("wifi-about", buildList {
@@ -196,6 +298,32 @@ fun LazyListScope.wifiContent(
         add("Sessions stop after 60 seconds. No automatic retries. Requests are spaced by at least 30 seconds and limited to four per two minutes; Android can further restrict scans.")
         add("Stop unregisters Atlas callbacks. Android provides no cancellation API for a hardware scan already requested.")
     })
+}
+
+@Composable
+private fun WifiRttCard(permissionsGranted: Boolean, replay: Boolean) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val ranger = remember(ctx) { WifiRttRanger(ctx) }
+    var rtt by remember { mutableStateOf(ranger.checkCapability()) }
+    SectionCard {
+        SectionTitle("Wi-Fi RTT · 802.11mc distance ranging")
+        Text(rtt.status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        rtt.error?.let { DiagnosticNotice("WIFI", it) }
+        OutlinedButton(
+            onClick = { ranger.rangeOnce { next -> rtt = next } },
+            enabled = rtt.available && permissionsGranted && !rtt.busy && !replay
+        ) {
+            Text(if (rtt.busy) "Ranging RTT APs…" else "Measure distance to RTT APs")
+        }
+        rtt.results.forEach { m ->
+            val vendor = WifiProAnalyzer.vendorOf(m.bssid)?.let { " ($it)" } ?: ""
+            Text(
+                "${m.bssid}$vendor · ${"%.2f".format(m.distanceMeters)} m (±${"%.2f".format(m.stdDevMeters)} m) · ${m.rssiDbm} dBm (${m.successful}/${m.attempted})",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        WhatIsThisButton(AtlasToolGuide.WIFI_RTT)
+    }
 }
 
 @Composable
@@ -238,6 +366,7 @@ private fun LanDiscoveryCard(viewModel: LanDiscoveryViewModel, state: LanDiscove
         }
         state.serviceNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         state.error?.let { DiagnosticNotice("LAN", it) }
+        WhatIsThisButton(AtlasToolGuide.LAN_DISCOVERY)
     }
 }
 
@@ -281,6 +410,7 @@ private fun TcpPortScanCard(viewModel: TcpScanViewModel, state: TcpScanUiState,
             Text("${progress.tested}/${progress.total} tested · ${progress.openPorts.size} connected · ${progress.noConnection} no connection · ${progress.timedOut} timed out · ${progress.errors} errors")
             if (progress.openPorts.isNotEmpty()) Text("Connected TCP ports: ${progress.openPorts.joinToString()}")
         }
+        WhatIsThisButton(AtlasToolGuide.TCP_PORT_SCAN)
     }
 }
 

@@ -10,7 +10,20 @@ data class CellRecord(
     val rat: String, val registered: Boolean, val connectionStatus: Int,
     val cellId: Long?, val pci: Int?, val areaCode: Int?, val channel: Int?,
     val mcc: String?, val mnc: String?, val metrics: List<CellularMetric>,
-    val sourceElapsedMillis: Long?
+    val sourceElapsedMillis: Long?,
+    val operatorLong: String? = null,
+    val operatorShort: String? = null,
+    val reportedBands: List<Int> = emptyList(),
+    val bandwidthKhz: Int? = null,
+    val timingAdvance: Int? = null,
+    val timingAdvanceIsMicros: Boolean = false,
+    val additionalPlmns: List<String> = emptyList(),
+    val csgInfo: String? = null,
+    val signalLevel: Int? = null,
+    val asuLevel: Int? = null,
+    val lteRssiDbm: Int? = null,
+    val cqiValues: List<Int> = emptyList(),
+    val cqiTableIndex: Int? = null
 )
 
 data class CellBatch(
@@ -30,13 +43,127 @@ data class CellBatch(
     }
 }
 
+data class DeepRadioSignal(
+    val rat: String,
+    val level: Int? = null,
+    val asuLevel: Int? = null,
+    val csiRsrpDbm: Int? = null,
+    val csiRsrqDb: Int? = null,
+    val csiSinrDb: Int? = null,
+    val cqiTableIndex: Int? = null,
+    val cqiReport: List<Int> = emptyList(),
+    val lteRssiDbm: Int? = null,
+    val timingAdvance: Int? = null,
+    val timingAdvanceIsMicros: Boolean = false
+)
+
+data class PhysicalChannelReport(
+    val connectionRole: String,
+    val rat: String,
+    val band: Int?,
+    val pci: Int?,
+    val dlFreqKhz: Int?,
+    val ulFreqKhz: Int?,
+    val dlBandwidthKhz: Int?,
+    val ulBandwidthKhz: Int?,
+    val dlChannel: Int?,
+    val ulChannel: Int?
+)
+
+data class BarringEntry(
+    val service: String,
+    val status: String,
+    val conditionalFactorPercent: Int? = null,
+    val conditionalTimeSeconds: Int? = null
+)
+
+data class BarringReport(
+    val entries: List<BarringEntry>,
+    val receivedAtMillis: Long
+)
+
+data class DataLinkReport(
+    val connectionState: String,
+    val dataNetworkType: String,
+    val activity: String,
+    val dlCapacityKbps: Int? = null,
+    val ulCapacityKbps: Int? = null,
+    val interfaceName: String? = null,
+    val mtu: Int? = null,
+    val ipStack: String? = null,
+    val validated: Boolean? = null,
+    val metered: Boolean? = null,
+    val vpnActive: Boolean? = null,
+    val receivedAtMillis: Long
+)
+
+data class ModemProfileReport(
+    val simOperatorName: String? = null,
+    val networkOperatorName: String? = null,
+    val specificCarrierName: String? = null,
+    val simCountryIso: String? = null,
+    val networkCountryIso: String? = null,
+    val voiceNetworkType: String = "Unknown",
+    val dataNetworkType: String = "Unknown",
+    val activeModemCount: Int? = null,
+    val supportedModemCount: Int? = null,
+    val isEmbeddedSim: Boolean? = null,
+    val isDataEnabled: Boolean? = null,
+    val isConcurrentVoiceData: Boolean? = null,
+    val isNetworkRoaming: Boolean? = null,
+    val isSatelliteNtn: Boolean = false,
+    val satelliteEligible: Boolean? = null,
+    val enabledListeners: List<String> = emptyList(),
+    val restrictedListeners: List<String> = emptyList()
+)
+
+data class RegistrationRejectEvent(
+    val domain: String,
+    val plmn: String?,
+    val causeCode: Int,
+    val receivedAtMillis: Long
+)
+
+data class CellHandoffEvent(
+    val atMillis: Long,
+    val summary: String,
+    val detail: String
+)
+
+enum class SecuritySeverity { INFO, NOTICE, WARNING }
+
+data class CellSecurityFinding(
+    val severity: SecuritySeverity,
+    val title: String,
+    val explanation: String
+)
+
 data class SubscriptionSignal(val rat: String, val metrics: List<CellularMetric>)
-data class SignalReport(val signals: List<SubscriptionSignal>, val receivedAtMillis: Long,
-    val receivedElapsedMillis: Long, val sourceElapsedMillis: Long?, val subscriptionContext: Int? = null)
-data class RegistrationReport(val domain: String, val transport: String, val technology: String,
-    val registered: Boolean, val searching: Boolean, val roaming: Boolean)
-data class ServiceReport(val voiceState: String, val registrations: List<RegistrationReport>, val receivedAtMillis: Long)
-data class DisplayReport(val technology: String, val carrierHint: String, val receivedAtMillis: Long)
+data class SignalReport(
+    val signals: List<SubscriptionSignal>, val receivedAtMillis: Long,
+    val receivedElapsedMillis: Long, val sourceElapsedMillis: Long?, val subscriptionContext: Int? = null,
+    val deepSignals: List<DeepRadioSignal> = emptyList()
+)
+data class RegistrationReport(
+    val domain: String, val transport: String, val technology: String,
+    val registered: Boolean, val searching: Boolean, val roaming: Boolean,
+    val availableServices: List<String> = emptyList(),
+    val registeredPlmn: String? = null,
+    val rejectCause: Int = 0,
+    val nonTerrestrial: Boolean = false
+)
+data class ServiceReport(
+    val voiceState: String,
+    val registrations: List<RegistrationReport>,
+    val receivedAtMillis: Long,
+    val operatorName: String? = null,
+    val cellBandwidthsKhz: List<Int> = emptyList(),
+    val duplexMode: String? = null,
+    val channelNumber: Int? = null,
+    val usingNonTerrestrial: Boolean = false,
+    val manualSelection: Boolean = false
+)
+data class DisplayReport(val technology: String, val carrierHint: String, val receivedAtMillis: Long, val isRoaming: Boolean = false)
 
 enum class CellRequestStatus { PENDING, DELIVERED, LOCAL_COOLDOWN, TIMED_OUT, MODEM_ERROR, CANCELLED }
 data class CellUpdateResult(val status: CellRequestStatus, val message: String, val batch: CellBatch? = null)
@@ -48,6 +175,11 @@ sealed interface CellularEvent {
     data class Service(val report: ServiceReport) : CellularEvent
     data class Display(val report: DisplayReport) : CellularEvent
     data class Update(val result: CellUpdateResult) : CellularEvent
+    data class PhysicalChannels(val channels: List<PhysicalChannelReport>, val receivedAtMillis: Long) : CellularEvent
+    data class Barring(val report: BarringReport) : CellularEvent
+    data class DataLink(val report: DataLinkReport) : CellularEvent
+    data class ModemProfile(val profile: ModemProfileReport) : CellularEvent
+    data class RegistrationReject(val event: RegistrationRejectEvent) : CellularEvent
 }
 
 interface CellularRepository {

@@ -65,3 +65,4 @@ about that implementation above come from the installed APK, not marketing.
 ## Migration decision
 
 Phase 6 retains Atlas's TelephonyCallback-based acquisition. The WiFiman inspection did not establish a missing privileged signal path or additional LTE visibility. Storage and export are documented in PHASE6_STORAGE.md; NFC Phase 5 remains pending.
+

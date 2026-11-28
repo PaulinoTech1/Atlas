@@ -20,9 +20,11 @@ import androidx.compose.foundation.background
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -176,7 +178,9 @@ private fun SpectrumCanvas(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SpectrumLegend(aps: List<SpectrumAp>, selectedKey: String?, dark: Boolean, onSelect: (SpectrumAp) -> Unit) {
-    val shown = remember(aps) { aps.sortedByDescending { it.rssiDbm }.take(LEGEND_MAX) }
+    var limit by rememberSaveable { mutableIntStateOf(LEGEND_PAGE) }
+    val sorted = remember(aps) { aps.sortedByDescending { it.rssiDbm } }
+    val shown = sorted.take(limit)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         shown.forEach { ap ->
             val selected = ap.key == selectedKey
@@ -195,8 +199,15 @@ private fun SpectrumLegend(aps: List<SpectrumAp>, selectedKey: String?, dark: Bo
                 }, style = MaterialTheme.typography.bodySmall)
             }
         }
-        if (aps.size > shown.size) Text("+${aps.size - shown.size} more in the list below", style = MaterialTheme.typography.bodySmall)
+        if (sorted.size > shown.size) {
+            val remaining = sorted.size - shown.size
+            val nextStep = minOf(LEGEND_PAGE, remaining)
+            TextButton(onClick = { limit += LEGEND_PAGE }) { Text("Show $nextStep more") }
+            TextButton(onClick = { limit = sorted.size }) { Text("Show all (${sorted.size})") }
+        } else if (sorted.size > LEGEND_PAGE) {
+            TextButton(onClick = { limit = LEGEND_PAGE }) { Text("Show fewer") }
+        }
     }
 }
 
-private const val LEGEND_MAX = 12
+private const val LEGEND_PAGE = 12

@@ -1,14 +1,33 @@
 package com.example.atlas.acquisition.bluetooth
 
+import kotlin.math.PI
 import kotlin.math.asin
 import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** Session-local evidence about the phone orientation at receipt, never transmitter bearing. */
+/** Session-local evidence about the phone orientation at receipt, plus circular RF power-lobe direction estimation. */
 object BleSignalAnalysis {
     data class Sector(val azimuthBin: Int, val elevationBin: Int, val count: Int,
                       val medianDbm: Int, val spreadDb: Int, val x: Float, val y: Float, val z: Float)
+
+    data class DirectionalEstimate(
+        val peakAzimuthDeg: Int,
+        val cardinal: String,
+        val peakDbm: Int,
+        val nullDbm: Int,
+        val swingDb: Int,
+        val sweptSectors: Int,
+        val dirX: Float,
+        val dirY: Float,
+        val dirZ: Float,
+        val confident: Boolean,
+        val guidance: String
+    )
+
     data class Summary(val sessionSamples: Int, val targetSamples: Int, val pairedSamples: Int,
                        val missingRssi: Int, val missingOrientation: Int, val missingSourceTime: Int,
                        val sequenceGapsAtLeast: Long, val sectors: List<Sector>) {
@@ -45,6 +64,52 @@ object BleSignalAnalysis {
         return Summary(current.size, target.size, target.count { it.rssiDbm != null && it.phoneOrientation != null },
             target.count { it.rssiDbm == null }, target.count { it.phoneOrientation == null },
             target.count { it.sourceElapsedNanos == null }, gaps, sectors)
+    }
+
+    /**
+     * Estimates the strongest RF signal compass bearing using per-sector median RSSI (rejects multipath outliers)
+     * and linear RF power weighting (10^((dBm - min)/10)) in our compass-anchored Y-Up frame (X=East, Y=Up, Z=North).
+     */
+    fun estimateDirection(summary: Summary): DirectionalEstimate? {
+        // Collapse elevation bands into 12 horizontal azimuth sectors (30 deg each), using the strongest median per azimuth
+        val byAzimuth = summary.sectors
+            .filter { it.count >= 2 }
+            .groupBy { it.azimuthBin }
+            .mapValues { (_, list) -> list.maxBy { it.medianDbm } }
+            .values.toList()
+        if (byAzimuth.isEmpty()) return null
+
+        val minDbm = byAzimuth.minOf { it.medianDbm }
+        val maxSector = byAzimuth.maxBy { it.medianDbm }
+        val swing = maxSector.medianDbm - minDbm
+
+        var wx = 0.0; var wy = 0.0; var wz = 0.0; var wSum = 0.0
+        for (s in byAzimuth) {
+            val weight = 10.0.pow(((s.medianDbm - minDbm).coerceIn(0, 30)) / 10.0) * minOf(s.count, 8)
+            wx += s.x * weight
+            wy += s.y * weight
+            wz += s.z * weight
+            wSum += weight
+        }
+        val len = sqrt(wx * wx + wy * wy + wz * wz).coerceAtLeast(1e-6)
+        val dx = (wx / len).toFloat()
+        val dy = (wy / len).toFloat()
+        val dz = (wz / len).toFloat()
+
+        // Compass bearing: 0 deg = North (+Z), 90 deg = East (+X), 180 deg = South (-Z), 270 deg = West (-X)
+        val rawDeg = Math.toDegrees(atan2(dx.toDouble(), dz.toDouble()))
+        val deg = (((rawDeg % 360.0) + 360.0) % 360.0).roundToInt() % 360
+        val cardinals = arrayOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
+        val cardinal = cardinals[((deg + 22.5) / 45.0).toInt() % 8]
+        val swept = byAzimuth.size
+        val confident = swept >= 4 && swing >= 4
+
+        val guidance = when {
+            swept < 4 -> "Turn slowly through 360° holding phone near chest ($swept/12 azimuth sectors swept)"
+            swing < 4 -> "Signal nearly uniform (+${swing} dB swing across $swept sectors) — hold phone closer to torso for body-shadowing contrast"
+            else -> "Peak signal lobe: $deg° $cardinal (${maxSector.medianDbm} dBm vs $minDbm dBm null · +${swing} dB front-to-back swing)"
+        }
+        return DirectionalEstimate(deg, cardinal, maxSector.medianDbm, minDbm, swing, swept, dx, dy, dz, confident, guidance)
     }
 
     private fun median(values: List<Int>): Int {

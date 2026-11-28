@@ -17,7 +17,9 @@ data class NfcTagReport(
     val isoDepMaxTransceiveBytes: Int?,
     val isoDepExtendedApdu: Boolean?,
     val isoDepHistoricalHex: String?,
-    val isoDepHighLayerHex: String?
+    val isoDepHighLayerHex: String?,
+    val ultralightPagesHex: List<String> = emptyList(),
+    val ultralightChipLabel: String? = null
 )
 
 data class ApduExchange(val atMillis: Long, val commandHex: String, val responseHex: String, val statusWord: String?)

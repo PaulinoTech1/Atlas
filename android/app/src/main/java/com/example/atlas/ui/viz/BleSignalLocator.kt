@@ -1,17 +1,21 @@
 package com.example.atlas.ui.viz
 
 import android.os.SystemClock
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.fillMaxWidth
 import com.example.atlas.acquisition.bluetooth.BleObservation
 import com.example.atlas.acquisition.bluetooth.BleSignalAnalysis
@@ -25,6 +29,8 @@ fun BleSignalLocator(
     canScan: Boolean, scanError: String?, onStart: () -> Unit, onStop: () -> Unit
 ) {
     var guided by remember(selectedAddress) { mutableStateOf(false) }
+    var geigerHaptics by remember(selectedAddress) { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
     val sweepHistory = remember(history, scanning, startedAtMillis) {
         if (scanning && startedAtMillis != null) history.filter { it.observedAtMillis >= startedAtMillis } else history
     }
@@ -36,6 +42,18 @@ fun BleSignalLocator(
         }
     }
     val reading = BleLocatorMath.evaluate(history, selectedAddress, scanning, startedAtMillis, nowElapsedNanos)
+    // Geiger-style tactile pulse rate proportional to median-smoothed live RSSI (eliminates 3-channel hop jitter).
+    val activeDbm = reading.smoothedDbm ?: reading.latestDbm
+    LaunchedEffect(geigerHaptics, scanning, reading.status, activeDbm) {
+        if (!geigerHaptics || !scanning || reading.status != BleLocatorMath.Status.LIVE) return@LaunchedEffect
+        val dbm = activeDbm ?: return@LaunchedEffect
+        val strength = ((dbm + 98f) / 58f).coerceIn(0f, 1f)
+        val intervalMs = (900L - (strength * 760L).toLong()).coerceIn(140L, 900L)
+        while (true) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            delay(intervalMs)
+        }
+    }
     val colors = MaterialTheme.colorScheme
     ChartCard("BLE signal locator") {
         scanError?.let { DiagnosticNotice("BLE", it) }
@@ -56,11 +74,13 @@ fun BleSignalLocator(
             Text(stateLine, style = MaterialTheme.typography.bodyMedium,
                 color = if (reading.status == BleLocatorMath.Status.LIVE) colors.primary else colors.onSurfaceVariant)
             if (reading.latestDbm != null) {
-                Text("Latest ${reading.latestDbm} dBm · strongest retained ${reading.bestDbm} dBm · " +
-                    "${reading.sampleCount} ${if (reading.sampleCount == 1) "reading" else "readings"} (latest 256 max)")
+                val smoothVal = reading.smoothedDbm ?: reading.latestDbm
+                val zonePart = reading.proximityZone?.let { " · $it" } ?: ""
+                Text("Smoothed $smoothVal dBm (raw ${reading.latestDbm} dBm)$zonePart · Best ${reading.bestDbm} dBm · " +
+                    "${reading.sampleCount} ${if (reading.sampleCount == 1) "reading" else "readings"}")
                 if (reading.status == BleLocatorMath.Status.LIVE) {
                     LinearProgressIndicator(
-                        progress = { ((reading.latestDbm + 100f) / 70f).coerceIn(0f, 1f) },
+                        progress = { ((smoothVal + 100f) / 70f).coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth())
                 }
             }
@@ -74,6 +94,11 @@ fun BleSignalLocator(
         }
         if (scanning) {
             OutlinedButton(onClick = onStop) { Text("Stop BLE search") }
+            FilterChip(
+                selected = geigerHaptics,
+                onClick = { geigerHaptics = !geigerHaptics },
+                label = { Text(if (geigerHaptics) "Geiger haptics: ON" else "Geiger haptics: OFF") }
+            )
         } else {
             OutlinedButton(onClick = { guided = false; onStart() }, enabled = selectedAddress != null && canScan) {
                 Text("Start 20s focused search")

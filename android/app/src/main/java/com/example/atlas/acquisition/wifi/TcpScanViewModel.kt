@@ -25,6 +25,19 @@ class TcpScanViewModel(private val probeProvider: suspend () -> TcpProbe) : View
     private var job: Job? = null
     @Volatile private var runId = 0L
 
+    init {
+        // Cross-component lock enforcement: immediately halt any active TCP scan when App TX/Net Lock turns ON
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            com.example.atlas.security.AtlasSecurityGuards.airGapMode.collect { locked ->
+                if (locked && job?.isActive == true) {
+                    runId++
+                    job?.cancel()
+                    mutable.update { it.copy(running = false, status = "Stopped by App TX/Net Lock") }
+                }
+            }
+        }
+    }
+
     fun start(request: TcpScanRequest) {
         if (job?.isActive == true) return
         TcpScanPolicy.validate(request)?.let { mutable.value = TcpScanUiState(error = it); return }

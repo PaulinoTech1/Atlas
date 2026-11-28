@@ -29,6 +29,7 @@ class AndroidLanServiceBrowser(context: Context) {
     /** Returns the number of service-type or resolution failures; callers should show partial results. */
     @Suppress("DEPRECATION")
     suspend fun browse(network: Network, target: LanTarget, onObservation: (LanServiceObservation) -> Unit): Int {
+        com.example.atlas.security.AtlasSecurityGuards.assertNetworkAllowed("mDNS LAN Service Browser")
         if (Build.VERSION.SDK_INT < 33) return serviceTypes.size // Wi-Fi-bound NSD overload is unavailable.
         val allowed = target.hosts.toHashSet()
         val failures = AtomicInteger()

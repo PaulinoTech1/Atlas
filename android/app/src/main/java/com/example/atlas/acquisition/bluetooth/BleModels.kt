@@ -72,7 +72,7 @@ enum class BleDeviceSort(val label: String) {
 }
 
 /** Identity is the currently observed address, which can rotate. No physical identity inference. */
-class BleHistoryStore(private val deviceLimit: Int = 256, private val eventLimit: Int = 1024) {
+class BleHistoryStore(private val deviceLimit: Int = 2048, private val eventLimit: Int = 8192) {
     init { require(deviceLimit > 0 && eventLimit > 0) }
     private val devices = linkedMapOf<String, BleDeviceHistory>()
     private val history = ArrayDeque<BleObservation>()
