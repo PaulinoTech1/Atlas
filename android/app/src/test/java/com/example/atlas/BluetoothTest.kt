@@ -25,6 +25,16 @@ class BluetoothTest {
         -65, true, Advertisement()
     )
 
+    @Test fun diagnosticBeaconFitsLegacyAdvertisementAndKeepsIds() {
+        val payload = BlePeripheralSandbox.diagnosticPayload(65535, 1)
+        assertEquals(8, payload.size)
+        assertTrue(3 + 2 + 2 + payload.size <= 31) // flags + AD header + company ID + payload
+        assertArrayEquals(byteArrayOf(65, 84, 76, 83, -1, -1, 0, 1), payload)
+        assertThrows(IllegalArgumentException::class.java) {
+            BlePeripheralSandbox.diagnosticPayload(65536, 1)
+        }
+    }
+
     @Test fun parserDecodesNamesUuidsManufacturerAndSignedPower() {
         val parsed = AdvertisementParser.parse(byteArrayOf(
             2, 1, 6, 4, 9, 65, 66, 67, 3, 3, 0x0F, 0x18,

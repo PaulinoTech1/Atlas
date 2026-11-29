@@ -699,17 +699,23 @@ private fun BleBeaconSandboxCard(
             Text("Broadcasts a non-connectable Atlas test frame (SIG Test Mfg ID 0xFFFF) for up to 60 s to test your own BLE scanners.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(beacon.status, style = MaterialTheme.typography.bodySmall)
-            beacon.error?.let { DiagnosticNotice("BLE", it) }
+            beacon.error?.let { DiagnosticNotice("BEACON", it) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = major, onValueChange = { major = it.take(5).filter(Char::isDigit) },
-                    label = { Text("Major") }, singleLine = true, enabled = !beacon.active)
+                    label = { Text("Major (0–65535)") }, singleLine = true, enabled = !beacon.active)
                 OutlinedTextField(value = minor, onValueChange = { minor = it.take(5).filter(Char::isDigit) },
-                    label = { Text("Minor") }, singleLine = true, enabled = !beacon.active)
+                    label = { Text("Minor (0–65535)") }, singleLine = true, enabled = !beacon.active)
+            }
+            val majorValue = major.toIntOrNull()?.takeIf { it in 0..65535 }
+            val minorValue = minor.toIntOrNull()?.takeIf { it in 0..65535 }
+            if (majorValue == null || minorValue == null) {
+                Text("Enter whole numbers from 0 to 65535 for both IDs.", color = MaterialTheme.colorScheme.error)
             }
             if (beacon.active) {
                 Button(onClick = vm::stopBeacon) { Text("Stop test beacon") }
             } else if (advertiseGranted) {
-                Button(onClick = { vm.startBeacon("Atlas Diagnostic", major.toIntOrNull() ?: 100, minor.toIntOrNull() ?: 1) }) {
+                Button(onClick = { vm.startBeacon("Atlas Diagnostic", majorValue!!, minorValue!!) },
+                    enabled = majorValue != null && minorValue != null) {
                     Text("Broadcast 60s test beacon")
                 }
             } else {

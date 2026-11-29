@@ -2,6 +2,7 @@ package com.example.atlas.ui
 
 import android.app.Activity
 import android.graphics.SurfaceTexture
+import android.os.SystemClock
 import android.view.Surface
 import android.view.TextureView
 import androidx.compose.foundation.Canvas
@@ -33,6 +34,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,8 +45,11 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.example.atlas.acquisition.bluetooth.BleDeviceSort
+import com.example.atlas.acquisition.bluetooth.BluetoothUiState
 import com.example.atlas.acquisition.optical.OpticalAssetUiState
 import com.example.atlas.acquisition.optical.OpticalAssetViewModel
 import com.example.atlas.acquisition.optical.OpticalOperationalView
@@ -55,6 +60,7 @@ import com.example.atlas.acquisition.optical.model.HardwareCategory
 import com.example.atlas.acquisition.optical.model.ProvenanceState
 import com.example.atlas.security.AtlasBiometricGate
 import com.example.atlas.security.AtlasSecurityGuards
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /**
@@ -69,8 +75,14 @@ import kotlin.math.roundToInt
 fun LazyListScope.opticalIntelligenceContent(
     viewModel: OpticalAssetViewModel,
     state: OpticalAssetUiState,
+    bleState: BluetoothUiState,
+    blePermissionsMissing: List<String>,
     cameraPermissionGranted: Boolean,
     onRequestCameraPermission: () -> Unit,
+    onRequestBlePermissions: () -> Unit,
+    onStartLiveCamera: () -> Unit,
+    onStopLiveCamera: () -> Unit,
+    onStartBleOverlay: () -> Unit,
     onRefreshDigitalPool: () -> Unit,
     externalDisplays: List<String> = emptyList()
 ) {
@@ -116,7 +128,11 @@ fun LazyListScope.opticalIntelligenceContent(
     }
 
     when (state.activeView) {
-        OpticalOperationalView.LIVE -> liveIdentificationView(viewModel, state, cameraPermissionGranted, onRequestCameraPermission, externalDisplays)
+        OpticalOperationalView.LIVE -> liveIdentificationView(
+            viewModel, state, bleState, blePermissionsMissing, cameraPermissionGranted,
+            onRequestCameraPermission, onRequestBlePermissions, onStartLiveCamera,
+            onStopLiveCamera, onStartBleOverlay, externalDisplays
+        )
         OpticalOperationalView.LABEL -> labelInspectionView(viewModel, state, externalDisplays)
         OpticalOperationalView.CORRELATION -> networkCorrelationView(viewModel, state, onRefreshDigitalPool)
         OpticalOperationalView.INVENTORY -> assetInventoryView(viewModel, state)
@@ -127,8 +143,14 @@ fun LazyListScope.opticalIntelligenceContent(
 private fun LazyListScope.liveIdentificationView(
     viewModel: OpticalAssetViewModel,
     state: OpticalAssetUiState,
+    bleState: BluetoothUiState,
+    blePermissionsMissing: List<String>,
     cameraPermissionGranted: Boolean,
     onRequestCameraPermission: () -> Unit,
+    onRequestBlePermissions: () -> Unit,
+    onStartLiveCamera: () -> Unit,
+    onStopLiveCamera: () -> Unit,
+    onStartBleOverlay: () -> Unit,
     externalDisplays: List<String>
 ) {
     item(key = "oai-live-controls") {
@@ -140,12 +162,12 @@ private fun LazyListScope.liveIdentificationView(
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (!state.cameraActive) {
-                    Button(onClick = { viewModel.startLiveAcquisition() }, enabled = cameraPermissionGranted) {
-                        Text("Start Live Camera")
+                    Button(onClick = onStartLiveCamera, enabled = cameraPermissionGranted) {
+                        Text(if (blePermissionsMissing.isEmpty()) "Start Camera + BLE Overlay" else "Start Live Camera")
                     }
                 } else {
-                    OutlinedButton(onClick = { viewModel.stopLiveAcquisition() }) {
-                        Text("Stop Camera")
+                    OutlinedButton(onClick = onStopLiveCamera) {
+                        Text("Stop Camera + BLE")
                     }
                 }
                 OutlinedButton(onClick = { viewModel.captureRectifiedLabelPreview() }, enabled = state.cameraActive) {
@@ -154,6 +176,17 @@ private fun LazyListScope.liveIdentificationView(
                 OutlinedButton(onClick = { viewModel.saveActiveDraftToInventory() }, enabled = state.activePhysicalDraft != null) {
                     Text("Save Asset")
                 }
+            }
+            if (state.cameraActive && blePermissionsMissing.isNotEmpty()) {
+                Text("Nearby devices and location permissions are needed for the Bluetooth overlay.",
+                    style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(onClick = onRequestBlePermissions) { Text("Grant BLE permissions") }
+            } else if (state.cameraActive && !bleState.scanning) {
+                OutlinedButton(onClick = onStartBleOverlay) { Text("Start Bluetooth overlay") }
+            }
+            if (state.cameraActive) {
+                StatusText(bleState.status)
+                bleState.error?.let { DiagnosticNotice("BLE", it) }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 FilterChip(selected = state.torchEnabled, onClick = { viewModel.toggleTorch() }, label = { Text("Torch") })
@@ -176,6 +209,18 @@ private fun LazyListScope.liveIdentificationView(
 
     item(key = "oai-live-preview") {
         SectionCard {
+            val nowNanos by produceState(SystemClock.elapsedRealtimeNanos(), state.cameraActive, bleState.scanning) {
+                while (state.cameraActive && bleState.scanning) {
+                    value = SystemClock.elapsedRealtimeNanos()
+                    delay(1000)
+                }
+            }
+            val recentSignals = if (state.cameraActive && bleState.scanning) {
+                BleDeviceSort.STRONGEST.order(bleState.devices.filter {
+                    val age = nowNanos - it.latest.receivedElapsedNanos
+                    age in 0L..5_000_000_000L
+                }).take(3)
+            } else emptyList()
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -196,6 +241,11 @@ private fun LazyListScope.liveIdentificationView(
                             TextureView(ctx).apply {
                                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                                     override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+                                        val resolution = state.capabilities.selectedAnalysisResolution.split('x')
+                                        st.setDefaultBufferSize(
+                                            resolution.getOrNull(0)?.toIntOrNull() ?: 1280,
+                                            resolution.getOrNull(1)?.toIntOrNull() ?: 720
+                                        )
                                         viewModel.attachPreviewSurface(Surface(st))
                                     }
                                     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
@@ -243,6 +293,33 @@ private fun LazyListScope.liveIdentificationView(
                             size = Size(b.width * size.width, b.height * size.height),
                             style = Stroke(width = 2f)
                         )
+                    }
+                }
+                if (state.cameraActive) {
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(8.dp),
+                        color = Color.Black.copy(alpha = 0.78f),
+                        shape = MaterialTheme.shapes.small
+                    ) {
+                        Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Nearby Bluetooth • RSSI only, no direction",
+                                color = Color.White, style = MaterialTheme.typography.labelSmall)
+                            if (!bleState.scanning) {
+                                Text("BLE overlay off", color = Color.White, style = MaterialTheme.typography.bodySmall)
+                            } else if (recentSignals.isEmpty()) {
+                                Text("Scanning • no signals in the last 5 s", color = Color.White,
+                                    style = MaterialTheme.typography.bodySmall)
+                            } else recentSignals.forEach { device ->
+                                val latest = device.latest
+                                val label = latest.advertisement.name?.takeIf(String::isNotBlank)?.take(22)
+                                    ?: latest.address
+                                val ageSeconds = ((nowNanos - latest.receivedElapsedNanos) / 1_000_000_000L)
+                                    .coerceAtLeast(0L)
+                                Text("$label  ${latest.rssiDbm?.let { "$it dBm" } ?: "RSSI unavailable"}  ${ageSeconds}s ago",
+                                    color = Color.White, style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
                 }
             }

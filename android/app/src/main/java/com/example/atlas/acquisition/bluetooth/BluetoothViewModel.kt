@@ -54,15 +54,22 @@ class BluetoothViewModel(private val scanner: BleScanner, val gatt: GattClient) 
 
     fun sortBy(sort: BleDeviceSort) { mutable.value = mutable.value.copy(sort = sort) }
 
-    fun start() {
+    fun start() = startSession(continuous = false)
+
+    /** Runs only while the Optical camera view is active; its owner stops it on exit. */
+    fun startLiveOverlay() = startSession(continuous = true)
+
+    private fun startSession(continuous: Boolean) {
         if (scanJob?.isCompleted == false) return
         val config = mutable.value.config
-        mutable.value = mutable.value.copy(scanning = true, status = "Scanning for ${config.seconds} seconds", error = null,
-            sessionStartedAtMillis = SessionClock.nowMillis(), sessionLimitMillis = config.seconds * 1000L)
+        mutable.value = mutable.value.copy(scanning = true,
+            status = if (continuous) "Scanning while Optical camera is active" else "Scanning for ${config.seconds} seconds",
+            error = null, sessionStartedAtMillis = SessionClock.nowMillis(),
+            sessionLimitMillis = if (continuous) 0L else config.seconds * 1000L)
         scanJob = viewModelScope.launch {
             var lastPublishNanos = 0L
             try {
-                withTimeout(config.seconds * 1000L) {
+                val collectScan: suspend () -> Unit = {
                     scanner.scan(config).collect { observation ->
                         store.add(observation)
                         if (observation.receivedElapsedNanos - lastPublishNanos >= 200_000_000) {
@@ -71,6 +78,7 @@ class BluetoothViewModel(private val scanner: BleScanner, val gatt: GattClient) 
                         }
                     }
                 }
+                if (continuous) collectScan() else withTimeout(config.seconds * 1000L) { collectScan() }
                 mutable.value = mutable.value.copy(status = "Scan finished")
             } catch (_: TimeoutCancellationException) {
                 mutable.value = mutable.value.copy(status = "Scan time limit reached")

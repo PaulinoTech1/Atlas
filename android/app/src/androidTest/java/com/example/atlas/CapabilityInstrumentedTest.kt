@@ -48,13 +48,24 @@ class CapabilityInstrumentedTest {
         val app = InstrumentationRegistry.getInstrumentation().targetContext
         @Suppress("DEPRECATION")
         val info = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_PERMISSIONS)
+        // Every declared permission must be backed by an implemented feature: BLE scan/advertise, Wi-Fi scans
+        // and multicast locks for LAN/NetOps discovery, camera/microphone for OAI and acoustic analysis,
+        // UWB/RANGING for ranging, NFC/HCE, cellular state, the overlay shield, and the screen capture and
+        // recording detectors (DETECT_SCREEN_*, asserted by OwaspMasvsSecurityAuditTest).
         assertEquals(setOf(
-            "android.permission.BLUETOOTH_CONNECT", "android.permission.NFC",
-            "android.permission.BLUETOOTH_SCAN", "android.permission.ACCESS_COARSE_LOCATION",
-            "android.permission.ACCESS_FINE_LOCATION",
-            "android.permission.ACCESS_WIFI_STATE", "android.permission.ACCESS_NETWORK_STATE",
-            "android.permission.CHANGE_WIFI_STATE",
-            "android.permission.READ_PHONE_STATE",
+            "android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_SCAN",
+            "android.permission.BLUETOOTH_ADVERTISE", "android.permission.NFC",
+            "android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION",
+            "android.permission.ACCESS_WIFI_STATE", "android.permission.CHANGE_WIFI_STATE",
+            "android.permission.CHANGE_WIFI_MULTICAST_STATE", "android.permission.ACCESS_NETWORK_STATE",
+            "android.permission.INTERNET", "android.permission.ACCESS_LOCAL_NETWORK",
+            "android.permission.NEARBY_WIFI_DEVICES", "android.permission.READ_PHONE_STATE",
+            "android.permission.RECORD_AUDIO", "android.permission.CAMERA",
+            "android.permission.RANGING", "android.permission.UWB_RANGING",
+            "android.permission.HIDE_OVERLAY_WINDOWS",
+            "android.permission.DETECT_SCREEN_CAPTURE", "android.permission.DETECT_SCREEN_RECORDING",
+            // Merged from androidx.biometric, used by AtlasBiometricGate for the vault unlock prompt.
+            "android.permission.USE_BIOMETRIC", "android.permission.USE_FINGERPRINT",
             "com.example.atlas.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
         ), info.requestedPermissions.orEmpty().toSet())
         assertEquals(0, app.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_ALLOW_BACKUP)

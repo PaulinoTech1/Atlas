@@ -6,6 +6,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DiagnosticCatalogTest {
+    @Test fun beaconFailureUsesBeaconGuidance() {
+        val result = DiagnosticCatalog.describe("BEACON", "Android BLE advertise error code 1: data exceeds 31 bytes.")
+        assertEquals("ATLAS-BEACON-SIZE", result.code)
+    }
     @Test fun platformStatusIsPreservedWithoutGuessingItsMeaning() {
         val scan = DiagnosticCatalog.describe("BLE", "BLE scan failed: 6 (scanning too frequently). No automatic retry.")
         assertEquals("ATLAS-BLE-OS-6", scan.code)

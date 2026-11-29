@@ -9,6 +9,7 @@ import com.example.atlas.acquisition.optical.OpticalFramePipeline
 import com.example.atlas.acquisition.optical.OpticalSecurityPolicy
 import com.example.atlas.acquisition.optical.OpticalTelemetry
 import com.example.atlas.acquisition.optical.model.AssociationState
+import com.example.atlas.acquisition.optical.model.AssetHistoryEntry
 import com.example.atlas.acquisition.optical.model.DigitalAsset
 import com.example.atlas.acquisition.optical.model.DigitalAssetSource
 import com.example.atlas.acquisition.optical.model.FrameQualityMetrics
@@ -250,6 +251,12 @@ class OpticalAssetIntelligenceTest {
                 observedHostnames = listOf("edge-gw-01"),
                 observedIps = listOf("10.42.0.1"),
                 operatorNotes = "Rack B3 cabinet key 4412",
+                associatedDigitalIds = listOf("lan-10.42.0.1", "wifi-ap-48:8F:5A:11:22:33", "ble-48:8F:5A:11:22:33"),
+                lastConfirmedDigitalIp = "10.42.0.1",
+                history = listOf(
+                    AssetHistoryEntry(1500L, "ASSOC_CONFIRMED", "Operator confirmed association with edge-gw-01", "10.42.0.1"),
+                    AssetHistoryEntry(1600L, "NETWORK_IDENTITY_CHANGED", "Digital IP changed from 10.42.0.1 to 10.42.0.2", "10.42.0.2")
+                ),
                 firstObservedMillis = 1000L,
                 lastObservedMillis = 2000L
             )
@@ -268,7 +275,19 @@ class OpticalAssetIntelligenceTest {
             assertFalse(redactedJson.contains("HDA08912345"))
             assertFalse(redactedJson.contains("48:8F:5A:11:22:33"))
             assertFalse(redactedJson.contains("edge-gw-01"))
+            assertFalse(redactedJson.contains("lan-10.42.0.1"))
+            assertFalse(redactedJson.contains("wifi-ap-48:8F:5A:11:22:33"))
+            assertFalse(redactedJson.contains("ble-48:8F:5A:11:22:33"))
+            assertTrue(redactedJson.contains("\"associatedDigitalIds\":[]"))
+            assertTrue(redactedJson.contains("\"type\":\"NETWORK_IDENTITY_CHANGED\""))
+            assertTrue(redactedJson.contains("\"ip\":\"10.42.x.x\""))
+            assertTrue(redactedJson.contains("\"detail\":\"[REDACTED]\""))
+            assertFalse(redactedJson.contains("10.42.0.1"))
+            assertFalse(redactedJson.contains("10.42.0.2"))
             assertFalse(redactedJson.contains("Rack B3"))
+            val fullJson = repo.exportInventoryJson(loaded, redact = false)
+            assertTrue(fullJson.contains("lan-10.42.0.1"))
+            assertTrue(fullJson.contains("Digital IP changed from 10.42.0.1 to 10.42.0.2"))
 
             // Corrupt ciphertext on disk must lock read-only and NEVER overwrite the corrupt file
             val tampered = onDisk.dropLast(1) + if (onDisk.last() == 'A') 'B' else 'A'

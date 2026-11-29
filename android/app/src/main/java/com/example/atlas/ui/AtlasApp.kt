@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.atlas.model.PermissionState
 import com.example.atlas.model.Availability
@@ -198,12 +199,30 @@ fun AtlasApp(
         onDispose { if (labVisible) hardwareLab?.stopAll() }
     }
     val opticalVisible = page == "Optical"
-    DisposableEffect(opticalVisible) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(opticalVisible, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (opticalVisible && event == Lifecycle.Event.ON_STOP) {
+                opticalAsset?.stopLiveAcquisition("Rear camera released — app in background")
+                opticalAsset?.clearSensitiveState()
+                bluetooth.stop("Optical BLE overlay stopped — app in background")
+            }
+        }
+        if (opticalVisible) lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             if (opticalVisible) {
+                lifecycleOwner.lifecycle.removeObserver(observer)
                 opticalAsset?.stopLiveAcquisition("Rear camera released — left Optical Intelligence")
                 opticalAsset?.clearSensitiveState()
+                bluetooth.stop("Optical BLE overlay stopped — left Optical Intelligence")
             }
+        }
+    }
+    LaunchedEffect(opticalVisible, opticalState.cameraActive, blePermissionsMissing) {
+        if (opticalVisible && opticalState.cameraActive && blePermissionsMissing.isEmpty()) {
+            bluetooth.startLiveOverlay()
+        } else if (opticalVisible && !opticalState.cameraActive) {
+            bluetooth.stop("Optical BLE overlay stopped — camera inactive")
         }
     }
     LaunchedEffect(opticalVisible, lan.progress, lan.services, wifi.rows, ble.devices, labState.netOps.discovery.services) {
@@ -217,7 +236,6 @@ fun AtlasApp(
         }
     }
     val freshnessVisible = wifiVisible || cellularVisible
-    val lifecycleOwner = LocalLifecycleOwner.current
     val activity = androidx.compose.ui.platform.LocalContext.current as android.app.Activity
     // B8: kept as a State and read through lambdas inside the rows, so the 1 s tick no longer recomposes AtlasApp.
     val wifiNowMicros = produceState(SystemClock.elapsedRealtimeNanos() / 1000, freshnessVisible, lifecycleOwner) {
@@ -264,7 +282,8 @@ fun AtlasApp(
                     nfcState.reading -> "NFC reader active. Leaving NFC stops reader mode."
                     cell.collecting -> "Cellular collection active. Leaving Cellular stops app collection."
                     wifi.collecting || tcp.running || lan.running -> "Wi-Fi work active. Leaving Wi-Fi stops collection."
-                    ble.scanning -> "BLE collection active. Leaving Bluetooth stops collection."
+                    ble.scanning -> if (opticalVisible) "BLE overlay active. Leaving Optical stops collection."
+                        else "BLE collection active. Leaving Bluetooth stops collection."
                     gatt.ready -> "Bluetooth connected. Leaving Bluetooth disconnects the device."
                     else -> null
                 }
@@ -292,8 +311,17 @@ fun AtlasApp(
                     page == "Optical" && opticalAsset != null -> opticalIntelligenceContent(
                         viewModel = opticalAsset,
                         state = opticalState,
+                        bleState = ble,
+                        blePermissionsMissing = blePermissionsMissing,
                         cameraPermissionGranted = cameraPermissionGranted,
                         onRequestCameraPermission = onRequestCameraPermission,
+                        onRequestBlePermissions = onBlePermissions,
+                        onStartLiveCamera = { opticalAsset.startLiveAcquisition() },
+                        onStopLiveCamera = {
+                            opticalAsset.stopLiveAcquisition()
+                            bluetooth.stop("Optical BLE overlay stopped — camera inactive")
+                        },
+                        onStartBleOverlay = { bluetooth.startLiveOverlay() },
                         onRefreshDigitalPool = {
                             opticalAsset.syncDigitalObservations(
                                 lanState = lan,

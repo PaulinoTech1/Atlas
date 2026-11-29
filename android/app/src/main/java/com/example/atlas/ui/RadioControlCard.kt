@@ -116,11 +116,11 @@ private fun SessionProgress(activity: String, startedAtMillis: Long?, limitMilli
     val dotColor = MaterialTheme.colorScheme.primary
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(10.dp)) { drawCircle(dotColor) }
-        Text(if (startedAtMillis == null) activity
+        Text(if (startedAtMillis == null || limitMillis <= 0L) activity
             else SessionCountdown.line(activity, SessionCountdown.remainingMillis(startedAtMillis, limitMillis, now)),
             style = MaterialTheme.typography.titleMedium)
     }
-    if (startedAtMillis != null) LinearProgressIndicator(
+    if (startedAtMillis != null && limitMillis > 0L) LinearProgressIndicator(
         progress = { SessionCountdown.elapsedFraction(startedAtMillis, limitMillis, now) },
         modifier = Modifier.fillMaxWidth()
     )

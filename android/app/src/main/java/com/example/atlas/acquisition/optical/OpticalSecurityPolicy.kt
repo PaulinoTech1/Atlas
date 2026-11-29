@@ -51,7 +51,14 @@ object OpticalSecurityPolicy {
         observedHostnames = asset.observedHostnames.map { "redacted-host" },
         observedIps = asset.observedIps.map(::redactIp),
         operatorNotes = if (asset.operatorNotes.isNotBlank()) "[REDACTED]" else "",
+        associatedDigitalIds = emptyList(),
         lastConfirmedDigitalIp = asset.lastConfirmedDigitalIp?.let(::redactIp),
+        history = asset.history.map { entry ->
+            entry.copy(
+                detail = if (entry.detail.isNotBlank()) "[REDACTED]" else "",
+                observedDigitalIp = entry.observedDigitalIp?.let(::redactIp)
+            )
+        },
         retainedEvidenceImagePath = null
     )
 

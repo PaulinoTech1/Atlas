@@ -136,10 +136,15 @@ class OpticalAssetViewModel(context: Context) : ViewModel() {
     }
 
     fun attachPreviewSurface(surface: Surface?) {
+        if (activeSurface === surface) return
+        val previous = activeSurface
         activeSurface = surface
-        if (surface != null && mutable.value.cameraActive && !camera.isRunning()) {
+        // Camera2 cannot add a preview target to an existing capture session.
+        // Reopen with the new surface (or headless when the TextureView disappears).
+        if (mutable.value.cameraActive) {
             startLiveAcquisition()
         }
+        previous?.release()
     }
 
     fun startLiveAcquisition() {

@@ -7,10 +7,10 @@ import android.bluetooth.le.AdvertiseData
 import android.bluetooth.le.AdvertiseSettings
 import android.bluetooth.le.BluetoothLeAdvertiser
 import android.content.Context
-import android.os.ParcelUuid
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.runtime.Immutable
 import java.nio.ByteBuffer
-import java.util.UUID
 
 @Immutable
 data class BleBeaconState(
@@ -22,12 +22,14 @@ data class BleBeaconState(
 
 /**
  * Foreground-only BLE Diagnostic Beacon / Peripheral Sandbox for testing your own BLE receivers.
- * Uses Manufacturer ID 0xFFFF (SIG test/internal ID) or custom Atlas diagnostic service UUID.
+ * Uses Manufacturer ID 0xFFFF (SIG test/internal ID).
  */
 class BlePeripheralSandbox(context: Context) {
     private val app = context.applicationContext
     private var advertiser: BluetoothLeAdvertiser? = null
     private var activeCallback: AdvertiseCallback? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var timeout: Runnable? = null
 
     @SuppressLint("MissingPermission")
     fun start(
@@ -55,21 +57,17 @@ class BlePeripheralSandbox(context: Context) {
             .build()
 
         // 0xFFFF is the official Bluetooth SIG reserved Company ID for internal/interoperability tests.
-        val payload = ByteBuffer.allocate(8)
-            .put(0x41.toByte()).put(0x54.toByte()).put(0x4C.toByte()).put(0x53.toByte()) // "ATLS"
-            .putShort((major and 0xFFFF).toShort())
-            .putShort((minor and 0xFFFF).toShort())
-            .array()
-
+        require(major in 0..65535 && minor in 0..65535) { "Beacon Major and Minor must be 0–65535." }
+        val payload = diagnosticPayload(major, minor)
         val data = AdvertiseData.Builder()
             .setIncludeDeviceName(false)
-            .setIncludeTxPowerLevel(true)
-            .addServiceUuid(ParcelUuid(ATLAS_TEST_SERVICE_UUID))
+            .setIncludeTxPowerLevel(false)
             .addManufacturerData(0xFFFF, payload)
             .build()
 
         val callback = object : AdvertiseCallback() {
             override fun onStartSuccess(settingsInEffect: AdvertiseSettings?) {
+                if (activeCallback !== this) return
                 onState(
                     BleBeaconState(
                         active = true,
@@ -78,11 +76,26 @@ class BlePeripheralSandbox(context: Context) {
                         error = null
                     )
                 )
+                timeout = Runnable {
+                    if (activeCallback === this) {
+                        stop()
+                        onState(BleBeaconState(active = false, status = "Beacon sandbox finished after 60 seconds"))
+                    }
+                }.also { mainHandler.postDelayed(it, 60_000L) }
             }
             override fun onStartFailure(errorCode: Int) {
+                if (activeCallback !== this) return
                 activeCallback = null
                 advertiser = null
-                onState(BleBeaconState(active = false, status = "Advertise failed", error = "Android BLE advertise error code $errorCode"))
+                onState(BleBeaconState(active = false, status = "Advertise failed",
+                    error = when (errorCode) {
+                        AdvertiseCallback.ADVERTISE_FAILED_DATA_TOO_LARGE -> "Android BLE advertise error code 1: data exceeds 31 bytes."
+                        AdvertiseCallback.ADVERTISE_FAILED_TOO_MANY_ADVERTISERS -> "Android BLE advertise error code 2: no advertiser slot is available."
+                        AdvertiseCallback.ADVERTISE_FAILED_ALREADY_STARTED -> "Android BLE advertise error code 3: advertising already started."
+                        AdvertiseCallback.ADVERTISE_FAILED_INTERNAL_ERROR -> "Android BLE advertise error code 4: internal error."
+                        AdvertiseCallback.ADVERTISE_FAILED_FEATURE_UNSUPPORTED -> "Android BLE advertise error code 5: feature unsupported."
+                        else -> "Android BLE advertise error code $errorCode."
+                    }))
             }
         }
         try {
@@ -110,6 +123,8 @@ class BlePeripheralSandbox(context: Context) {
 
     @SuppressLint("MissingPermission")
     fun stop() {
+        timeout?.let(mainHandler::removeCallbacks)
+        timeout = null
         val cb = activeCallback
         val adv = advertiser
         activeCallback = null
@@ -120,6 +135,12 @@ class BlePeripheralSandbox(context: Context) {
     }
 
     companion object {
-        val ATLAS_TEST_SERVICE_UUID: UUID = UUID.fromString("7a1a5001-4154-4c53-8000-000000000001")
+        /** 3-byte flags + 2-byte AD header + 2-byte company ID + 8-byte payload = 15 bytes. */
+        internal fun diagnosticPayload(major: Int, minor: Int): ByteArray {
+            require(major in 0..65535 && minor in 0..65535)
+            return ByteBuffer.allocate(8)
+                .put(0x41.toByte()).put(0x54.toByte()).put(0x4C.toByte()).put(0x53.toByte())
+                .putShort(major.toShort()).putShort(minor.toShort()).array()
+        }
     }
 }

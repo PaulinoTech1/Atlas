@@ -87,8 +87,9 @@ class WifiPhysicalInstrumentedTest {
         val repeated = vm.state.value.history.filter { it.bssid != null && it.rssiDbm != null }.groupBy { it.bssid }.filterValues { it.size >= 2 }
         assertTrue("No AP has multiple real source samples; history NOT VERIFIED", repeated.isNotEmpty())
         compose.runOnIdle { vm.select(repeated.keys.first()) }
-        compose.onNodeWithTag("atlas-content").performScrollToNode(hasText("Selected AP signal history"))
-        compose.onNodeWithText("Selected AP signal history").assertIsDisplayed()
+        // The section title carries the sample count, e.g. "Selected AP signal history (3 samples)".
+        compose.onNodeWithTag("atlas-content").performScrollToNode(hasText("Selected AP signal history", substring = true))
+        compose.onNodeWithText("Selected AP signal history", substring = true).assertIsDisplayed()
         Log.i("AtlasWifiValidation", "history: source_samples=${vm.state.value.history.size}, addresses_with_multiple_samples=${repeated.size}, updated_broadcasts=${vm.state.value.updatedBroadcasts}; selected chart rendered; no identifiers logged")
         click("Stop Wi-Fi survey")
         compose.waitForIdle()

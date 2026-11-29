@@ -42,6 +42,11 @@ object DiagnosticCatalog {
                 "permission" in lower || "denied" in lower || "revoked" in lower -> DiagnosticDescription("ATLAS-BLE-PERMISSION", "Bluetooth access denied", "Review Nearby devices and precise location in Android settings.")
                 else -> DiagnosticDescription("ATLAS-BLE-OPERATION", "BLE scan could not continue", "Check Bluetooth and location services, then try a new bounded scan.")
             }
+            "BEACON" -> when {
+                "error code 1" in lower -> DiagnosticDescription("ATLAS-BEACON-SIZE", "Beacon payload is too large", "Use a legacy advertisement of 31 bytes or less, then retry.")
+                "permission" in lower || "denied" in lower -> DiagnosticDescription("ATLAS-BEACON-PERMISSION", "Beacon access denied", "Review Nearby devices permission and the App TX/Net Lock.")
+                else -> DiagnosticDescription("ATLAS-BEACON-OPERATION", "Beacon broadcast could not start", "Check Bluetooth state and available advertiser slots, then retry.")
+            }
             "GATT" -> when {
                 osStatus != null -> DiagnosticDescription("ATLAS-GATT-OS-$osStatus", "GATT operation failed", "Check the peripheral's connection and authorization. The numeric status came from Android; it does not identify a unique cause.")
                 "timed out" in lower -> DiagnosticDescription("ATLAS-GATT-TIMEOUT", "Peripheral did not respond", "Move the authorized peripheral closer and reconnect explicitly.")

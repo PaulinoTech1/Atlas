@@ -23,7 +23,7 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import android.view.Surface
 import androidx.core.content.ContextCompat
-import java.util.concurrent.Executors
+import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -65,6 +65,7 @@ class CameraAcquisition(context: Context) {
     private var minFocusDiopters: Float = 0f
 
     private val running = AtomicBoolean(false)
+    private val generation = AtomicLong(0L)
     private val frameBusy = AtomicBoolean(false)
     private val lastAnalyzedMs = AtomicLong(0L)
     private val minFrameIntervalMs = AtomicLong(180L)
@@ -144,6 +145,7 @@ class CameraAcquisition(context: Context) {
         onStatus: (Boolean, String, String?) -> Unit
     ): Boolean {
         stop()
+        val sessionGeneration = generation.incrementAndGet()
         val mgr = camManager ?: run {
             onStatus(false, "CameraManager unavailable", "CameraManager unavailable")
             return false
@@ -190,10 +192,11 @@ class CameraAcquisition(context: Context) {
         val reader = ImageReader.newInstance(width, height, ImageFormat.YUV_420_888, 3)
         imageReader = reader
         reader.setOnImageAvailableListener({ r ->
+            if (generation.get() != sessionGeneration) return@setOnImageAvailableListener
             val img = try { r.acquireLatestImage() } catch (_: Exception) { null } ?: return@setOnImageAvailableListener
             framesReceived.incrementAndGet()
             val nowMs = SystemClock.elapsedRealtime()
-            val shouldDrop = !running.get() ||
+            val shouldDrop = !running.get() || generation.get() != sessionGeneration ||
                 (nowMs - lastAnalyzedMs.get() < minFrameIntervalMs.get()) ||
                 !frameBusy.compareAndSet(false, true)
             if (shouldDrop) {
@@ -226,18 +229,20 @@ class CameraAcquisition(context: Context) {
         return try {
             mgr.openCamera(camId, object : CameraDevice.StateCallback() {
                 override fun onOpened(camera: CameraDevice) {
-                    if (!running.get()) {
+                    if (!running.get() || generation.get() != sessionGeneration) {
                         try { camera.close() } catch (_: Exception) { }
                         return
                     }
                     cameraDevice = camera
-                    openCaptureSession(camera, reader.surface, preview, handler)
+                    openCaptureSession(camera, reader.surface, preview, handler, sessionGeneration)
                 }
                 override fun onDisconnected(camera: CameraDevice) {
+                    if (generation.get() != sessionGeneration) { camera.close(); return }
                     onStatus(false, "Camera disconnected by system", "Camera disconnected")
                     stop()
                 }
                 override fun onError(camera: CameraDevice, error: Int) {
+                    if (generation.get() != sessionGeneration) { camera.close(); return }
                     onStatus(false, "Camera error $error", "Camera2 error code $error")
                     stop()
                 }
@@ -250,17 +255,18 @@ class CameraAcquisition(context: Context) {
         }
     }
 
-    private fun openCaptureSession(camera: CameraDevice, readerSurface: Surface, preview: Surface?, handler: Handler) {
+    private fun openCaptureSession(camera: CameraDevice, readerSurface: Surface, preview: Surface?, handler: Handler,
+                                   sessionGeneration: Long) {
         try {
             val outputs = mutableListOf(OutputConfiguration(readerSurface))
             if (preview != null && preview.isValid) outputs += OutputConfiguration(preview)
             val cfg = SessionConfiguration(
                 SessionConfiguration.SESSION_REGULAR,
                 outputs,
-                Executors.newSingleThreadExecutor(),
+                Executor { task -> handler.post(task) },
                 object : CameraCaptureSession.StateCallback() {
                     override fun onConfigured(session: CameraCaptureSession) {
-                        if (!running.get()) {
+                        if (!running.get() || generation.get() != sessionGeneration) {
                             try { session.close() } catch (_: Exception) { }
                             return
                         }
@@ -269,6 +275,7 @@ class CameraAcquisition(context: Context) {
                         onStatusCallback?.invoke(true, "Live rear camera active (bounded queue · offline)", null)
                     }
                     override fun onConfigureFailed(session: CameraCaptureSession) {
+                        if (generation.get() != sessionGeneration) { session.close(); return }
                         onStatusCallback?.invoke(false, "Camera session config failed", "CameraCaptureSession configuration failed")
                         stop()
                     }
@@ -276,8 +283,10 @@ class CameraAcquisition(context: Context) {
             )
             camera.createCaptureSession(cfg)
         } catch (e: Exception) {
-            onStatusCallback?.invoke(false, "Camera session error", e.message)
-            stop()
+            if (generation.get() == sessionGeneration) {
+                onStatusCallback?.invoke(false, "Camera session error", e.message)
+                stop()
+            }
         }
     }
 
@@ -333,6 +342,7 @@ class CameraAcquisition(context: Context) {
     }
 
     fun stop() {
+        generation.incrementAndGet()
         val wasRunning = running.getAndSet(false)
         if (wasRunning) {
             OpticalSecurityPolicy.auditSessionStop(framesReceived.get(), framesDropped.get())
