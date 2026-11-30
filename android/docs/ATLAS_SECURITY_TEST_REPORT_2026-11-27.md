@@ -7,7 +7,7 @@
 
 ## Evidence and confidence
 
-The baseline [security scan](../../../.codex/state/plugins/codex-security/scans/Atlas/unversioned_20261128T011223Z_49ec3eec/report.md) reported three **medium-severity, high-confidence** findings based on source traces and a limited live check. That scan is a **pre-fix snapshot**; its code excerpts and conclusions describe the old build.
+The baseline security scan reported three **medium-severity, high-confidence** findings based on source traces and a limited live check. Its report was stored outside this repository in a local `.codex` scan directory, so it is not available through this document. That scan is a **pre-fix snapshot**; its code excerpts and conclusions describe the old build.
 
 | Finding | Pre-fix behavior | Current result | Confidence and limit |
 | --- | --- | --- | --- |

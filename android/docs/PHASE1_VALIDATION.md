@@ -1,5 +1,8 @@
 # Phase 1 validation — 2026-11-01
 
+Historical Phase 1 validation from 2026-11-01. Build, permission, and device
+observations below apply to that run. The current manifest declares `INTERNET`.
+
 **Assessment: High confidence within Phase 1 scope.** Native debug APK builds,
 installs and launches on the physical Google Pixel 10 Pro XL, Android 17 / API 37.
 Android reports Bluetooth (including BLE), NFC, Wi-Fi and telephony features.

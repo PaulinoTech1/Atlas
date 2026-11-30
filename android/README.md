@@ -16,6 +16,8 @@ The current source is version **0.7.0-preview**. Persistent **Overview**, **Hist
 future work honestly. The Atlas launcher icon replaces the Android template icon.
 The [usable-preview report](docs/USABLE_PREVIEW.md) records an older
 `0.6.1-preview` run. Its results do not validate this version.
+The [documentation status index](docs/README.md) identifies other historical
+reports whose build, device, and dependency results apply to their recorded runs.
 
 Phase 6 adds explicit local saves to Room, searchable/paged history, DataStore
 retention preferences and versioned JSON exports through Android's file picker.
@@ -53,8 +55,15 @@ Permissions, collection, saves and exports are initiated by user action.
 - [Phase 8 validation and acceptance matrix](docs/PHASE8_VALIDATION.md)
 - [WiFiman cellular API findings](docs/WIFIMAN_CELLULAR_COMPARISON.md)
 - [Phase 6 storage/export contract, schema and validation](docs/PHASE6_STORAGE.md)
+- [Architecture, module layout and dependency cycles](docs/ARCHITECTURE.md)
+- [Permissions and the feature behind each one](docs/PERMISSIONS.md)
+- [Decision records](docs/adr/)
+- [Investigation: post-lock bytes and repeated-save rows](docs/investigations/2026-11-30-lock-bytes-and-repeat-save.md)
+- [Releasing](docs/RELEASING.md)
 
-Use the installed Android Studio JDK 25 and SDK 37. From PowerShell:
+Install SDK 37 and use the Gradle wrapper with a compatible JDK. The recorded
+local build used Android Studio JBR 25. From PowerShell, adjust `JAVA_HOME` for
+the machine in use:
 
 ```powershell
 $env:JAVA_HOME = 'C:/Program Files/Android/Android Studio/jbr'
@@ -76,7 +85,7 @@ BLE acquisition tests are opt-in, require Nearby devices/precise location grants
 through normal system dialogs and already-enabled Bluetooth/location services:
 
 ```powershell
-./gradlew.bat :app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=com.example.atlas.BlePhysicalInstrumentedTest' '-Pandroid.testInstrumentationRunnerArguments.atlas.bleHardware=true'
+./gradlew.bat :app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=dev.paulinotech.atlas.BlePhysicalInstrumentedTest' '-Pandroid.testInstrumentationRunnerArguments.atlas.bleHardware=true'
 ```
 
 This test passively observes advertisements and checks cleanup; it never connects
@@ -87,14 +96,14 @@ Wi-Fi/location services. It uses normal app permission dialogs and two spaced
 scan requests, without changing connections or disabling throttling:
 
 ```powershell
-./gradlew.bat :app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=com.example.atlas.WifiPhysicalInstrumentedTest' '-Pandroid.testInstrumentationRunnerArguments.atlas.wifiHardware=true'
+./gradlew.bat :app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=dev.paulinotech.atlas.WifiPhysicalInstrumentedTest' '-Pandroid.testInstrumentationRunnerArguments.atlas.wifiHardware=true'
 ```
 
 Cellular physical testing is separately opt-in, using normal phone-status and
 precise-location permission dialogs. It does not change network/SIM/radio modes:
 
 ```powershell
-./gradlew.bat :app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=com.example.atlas.CellularPhysicalInstrumentedTest' '-Pandroid.testInstrumentationRunnerArguments.atlas.cellularHardware=true'
+./gradlew.bat :app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=dev.paulinotech.atlas.CellularPhysicalInstrumentedTest' '-Pandroid.testInstrumentationRunnerArguments.atlas.cellularHardware=true'
 ```
 
 APK: `app/build/outputs/apk/debug/app-debug.apk` (development/debug signing).

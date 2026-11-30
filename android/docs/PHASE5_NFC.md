@@ -1,5 +1,8 @@
 # Phase 5 — foreground NFC reader
 
+Historical Phase 5 record. Validation below applies to the November 1 build;
+see [documentation status](README.md).
+
 Implementation date: 2026-11-01. This extends the existing native app and keeps its package name and Room schema. It does not access a secure element, payment credential, or privileged Android interface.
 
 ## Contract

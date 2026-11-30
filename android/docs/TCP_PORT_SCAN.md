@@ -1,5 +1,8 @@
 # Atlas TCP port checks
 
+Feature contract and historical validation record. Test results below apply to
+the recorded build; see [documentation status](README.md).
+
 The Wi-Fi page has independent AP survey, device discovery, and selected-host TCP tools. The AP survey displays Android-provided radio scan results. The TCP tool makes connect attempts to one explicitly entered IPv4 address through an available Wi-Fi network. An AP address (BSSID) is not a TCP target. See `LAN_DISCOVERY.md` for the separate bounded discovery tool.
 
 The operator enters the target and port range, confirms authorization, and starts each scan. There is no background discovery, automatic target selection, subnet expansion, banner grabbing, or payload exchange. The tool accepts at most 4,096 ports per run in the range 1–65,535. It uses at most 16 concurrent sockets with a 450 ms connect timeout. Stop and leaving the Wi-Fi page cancel the worker; a blocked connect can take up to its timeout to return. Results are held only in memory.

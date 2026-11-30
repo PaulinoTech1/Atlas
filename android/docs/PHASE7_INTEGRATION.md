@@ -1,6 +1,10 @@
 # Phase 7 — legacy integration boundary
 
-Status: **BLOCKED ON SOURCE**, 2026-11-01.
+Historical status. The repository now includes Python and Rust components
+alongside the Android app. This report did not establish migration parity
+between them, and its source-absence status is no longer current.
+
+Status at the time: **BLOCKED ON SOURCE**, 2026-11-01.
 
 The original Atlas RF Python/Rust/Node/Debian implementation is not in this Android Studio checkout. The Phase 0 inventory and a current source search found only the native Android module, Gradle files, XML resources and test/docs artifacts. No claim of algorithm reuse or migration equivalence is possible without the legacy files. The original Android template is preserved in Git commit `dcb39bb`; no unseen external source has been removed or overwritten.
 

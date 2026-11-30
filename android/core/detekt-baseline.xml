@@ -1,0 +1,17 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>CyclomaticComplexMethod:AndroidCapabilityRepository.kt:AndroidCapabilityRepository$private fun inspect: RadioCapability</ID>
+    <ID>LongMethod:AndroidCapabilityRepository.kt:AndroidCapabilityRepository$private fun inspect: RadioCapability</ID>
+    <ID>MagicNumber:RadioPermissionManager.kt:RadioPermissionManager$37</ID>
+    <ID>MagicNumber:SessionClock.kt:SessionClock$1_000_000</ID>
+    <ID>MaxLineLength:AndroidCapabilityRepository.kt:AndroidCapabilityRepository$caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -&gt; "Active default network reports cellular transport."</ID>
+    <ID>MaxLineLength:AndroidCapabilityRepository.kt:AndroidCapabilityRepository$detail = "$transport Open Cellular for explicit subscription, registration and LTE/NR diagnostics."</ID>
+    <ID>MaxLineLength:AndroidCapabilityRepository.kt:AndroidCapabilityRepository$detail = "BLE ${if (ble) "reported" else "not reported"}. Open Bluetooth for user-controlled scanning and GATT."</ID>
+    <ID>MaxLineLength:AndroidCapabilityRepository.kt:AndroidCapabilityRepository$detail = "Bluetooth reported; BLE ${if (ble) "reported" else "not reported"}. Allow Nearby devices to check adapter state."</ID>
+    <ID>MaxLineLength:AndroidCapabilityRepository.kt:AndroidCapabilityRepository$detail = "Open NFC to start a foreground reader session. Physical tag support depends on the tag and Android's public APIs."</ID>
+    <ID>MaxLineLength:AndroidCapabilityRepository.kt:AndroidCapabilityRepository$error = if (adapter == null) "Bluetooth adapter unavailable despite feature declaration" else null</ID>
+    <ID>MaxLineLength:RadioPermissionManager.kt:RadioPermissionManager.Companion$val wifiSurveyPermissions = listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)</ID>
+  </CurrentIssues>
+</SmellBaseline>

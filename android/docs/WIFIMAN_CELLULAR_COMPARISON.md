@@ -1,5 +1,8 @@
 ﻿# WiFiman cellular comparison - 2026-11-01
 
+Historical November 1 comparison of installed WiFiman and Atlas source. App
+versions and observed behavior below belong to that inspection.
+
 ## Scope and evidence
 
 Read-only inspection of the installed WiFiman 2.14.0 (com.ubnt.usurvey,

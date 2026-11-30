@@ -1,5 +1,11 @@
 # Atlas RF security review — 2026-11-01
 
+Historical review of the November 1 source. The present manifest declares
+`INTERNET` and an exported HCE service protected by `BIND_NFC_SERVICE`; telemetry
+storage uses SQLCipher. The statements below about no `INTERNET` permission,
+an unencrypted database, and debug distribution describe the earlier build.
+See the [current Android README](../README.md) for professional testing scope.
+
 ## Scope and evidence
 
 This was a targeted static review of the current Android app, including its manifest, backup rules, radio receivers, BLE advertisement parser and GATT client, telemetry database and export, UI entry points, Gradle configuration, and repository evidence files. An independent read-only pass found no confirmed exploitable source-to-sink vulnerability. This is not a penetration test or a complete dependency advisory audit.

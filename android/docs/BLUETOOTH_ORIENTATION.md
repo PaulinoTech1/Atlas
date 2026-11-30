@@ -1,5 +1,8 @@
 # BLE orientation signature and Flipper hints
 
+Historical feature and validation record. Test counts and device results below
+apply to the recorded build, not a new APK; see [documentation status](README.md).
+
 ## Contract and assumptions
 
 The 3D sphere plots the **phone's facing direction when a BLE advertisement was received**. Dot size is RSSI, color distinguishes the observed address, and opacity shows the phone-orientation depth. The game rotation vector is relative and can drift. Points from different scan sessions are never combined into one sphere.
@@ -50,7 +53,7 @@ The game rotation listener is registered only during an explicit bounded BLE sca
 
 ## Verification on the connected Pixel
 
-- `:app:assembleDebug :app:testDebugUnitTest :app:lintDebug`: passed in the latest validation; 140 unit tests, zero failures. Lint completed with existing warnings.
+- `:app:assembleDebug :app:testDebugUnitTest :app:lintDebug`: passed in this feature's recorded validation; 140 unit tests, zero failures. Lint completed with existing warnings.
 - `:app:assembleDebugAndroidTest`: passed.
 - APK install with `adb install -r` and launch: passed; existing app data was preserved.
 - `BleOrientationInstrumentedTest#gameRotationSensorDeliversEventsAndCanStop`: passed on Pixel 10 Pro XL.

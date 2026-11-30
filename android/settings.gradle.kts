@@ -24,4 +24,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "Atlas"
 include(":app")
+include(":core")
  

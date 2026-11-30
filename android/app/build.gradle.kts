@@ -2,16 +2,18 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.detekt)
+    alias(libs.plugins.roborazzi)
 }
 
 android {
-    namespace = "com.example.atlas"
+    namespace = "dev.paulinotech.atlas"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.example.atlas"
+        applicationId = "dev.paulinotech.atlas"
         minSdk = 31
         targetSdk = 37
         val previewVersion = "0.7.0-preview"
@@ -64,6 +66,19 @@ android {
         compose = true
         resValues = true
     }
+    testOptions {
+        // Robolectric screenshot tests (Roborazzi) need merged Android resources on the JVM.
+        unitTests.isIncludeAndroidResources = true
+        // Each instrumented test runs in its own process, so a scan, socket or coroutine left by
+        // one test cannot change the next one's result. clearPackageData stays off: it would
+        // revoke the runtime permissions the opt-in hardware tests rely on.
+        execution = "ANDROIDX_TEST_ORCHESTRATOR"
+    }
+}
+
+roborazzi {
+    // Reference images live in the repository so `verifyRoborazziDebug` can detect UI regressions.
+    outputDir.set(file("src/test/screenshots"))
 }
 
 kotlin {
@@ -73,6 +88,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":core"))
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.datastore.preferences)
@@ -110,7 +126,16 @@ dependencies {
     }
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.roborazzi.junit.rule)
+    testImplementation(libs.androidx.junit)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.uiautomator)
+    androidTestUtil(libs.androidx.test.orchestrator)
+    androidTestUtil(libs.androidx.test.services)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
@@ -125,4 +150,21 @@ ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 tasks.withType<org.gradle.api.tasks.bundling.AbstractArchiveTask>().configureEach {
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true
+}
+
+// Static analysis (detekt 2.x: the 1.23 line cannot run on the JDK 25 toolchain this project uses).
+// The baseline records findings that predate detekt so CI fails only on new ones; shrink it over
+// time with `./gradlew :app:detektBaseline` after fixing entries.
+detekt {
+    buildUponDefaultConfig = true
+    parallel = true
+    config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+    baseline = file("detekt-baseline.xml")
+    source.setFrom("src/main/java", "src/test/java", "src/androidTest/java")
+}
+tasks.withType<dev.detekt.gradle.Detekt>().configureEach {
+    reports {
+        html.required.set(true)
+        sarif.required.set(true)
+    }
 }

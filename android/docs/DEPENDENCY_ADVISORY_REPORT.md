@@ -1,5 +1,9 @@
 # Atlas Dependency Advisory & Supply-Chain Review Report
 
+Historical advisory snapshot from 2026-11-28. The counts below describe the
+resolved dependencies and OSV results from that run. They are not a current
+advisory clearance; rerun the documented audit for any new build or handoff.
+
 - **Application:** `com.example.atlas` (`0.7.0-preview`, `versionCode 3`, `minSdk 31`, `targetSdk 37`)
 - **Review Date (UTC):** `2026-11-28`
 - **Automated Advisory Source:** Live Google **OSV.dev Maven Ecosystem API** (`https://api.osv.dev/v1/querybatch` + `/v1/vulns/<id>`) via `tools/dependency_advisory_audit.py`
@@ -49,7 +53,7 @@ OSV.dev Maven queries cover Java/Kotlin Maven coordinates, **not** embedded C/C+
 
 ## 3. Non-CVE Supply-Chain & Maintenance Observations
 
-These items currently have **0 OSV advisories**, but should be tracked during normal release maintenance:
+These items had **0 OSV advisories in the 2026-11-28 run**, but should be tracked during normal release maintenance:
 
 1. **Alpha Transitive Dependency Pulled by LiteRT (`com.google.android.play:ai-delivery:0.1.1-alpha01`):**
    - `litert-api:2.3.2` transitively pulls in `com.google.android.play:ai-delivery:0.1.1-alpha01` → `com.google.android.play:asset-delivery:2.3.0`, `com.google.android.gms:play-services-basement:18.4.0`, `play-services-tasks:18.2.0`, and `androidx.work:work-runtime:2.9.1`.

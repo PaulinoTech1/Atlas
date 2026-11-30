@@ -1,8 +1,13 @@
 # Phase 8 — validation status
 
+Historical validation snapshot. The build and test counts below belong to the
+November 1 run. Later source changes and tests are outside this report, and the
+repository now includes Python and Rust source. See the current Android README
+for the development and professional testing scope.
+
 Date: 2026-11-01. Target: stock Pixel 10 Pro XL, Android 17. The original request has phases 0–8 and **13** numbered acceptance criteria. This report retains all 13 so a missing criterion is not silently counted as complete.
 
-## Current build and physical evidence
+## Build and physical evidence at the time
 
 - Native package `com.example.atlas`, version code 3 / `0.7.0-preview`, min API 31, target/compile API 37. Debug APK installed with `adb install -r`; no uninstall, root, bootloader or system-setting change. The release/R8 build passes but is unsigned and was not installed.
 - `:app:assembleDebug :app:assembleRelease :app:testDebugUnitTest :app:lintDebug`: passed, 58 unit tests, zero failures, lint 0 errors / 15 warnings. Warnings are dependency-age and original unused-resource notices. API 31–36 execution is not verified.
@@ -35,4 +40,4 @@ Sanitized current observations and timing are retained in `docs/evidence/phase8/
 
 The full migration cannot be declared complete until NDEF content is read from an appropriate non-security tag, the original legacy source is supplied and audited, and physical GATT interactions are exercised with an authorized peripheral. LTE and dual-SIM coverage require the corresponding network/SIM conditions; missing values are displayed as unavailable rather than filled in. A signed release and broad device/API compatibility checks remain separate distribution gates.
 
-The native app is usable on the Pixel today for the measurements the OS supplies. The explicit NOT VERIFIED and BLOCKED labels above are intentional acceptance outcomes, not passing tests.
+The native app was usable on the tested Pixel for the measurements the OS supplied at the time. The explicit NOT VERIFIED and BLOCKED labels above are intentional acceptance outcomes, not passing tests.

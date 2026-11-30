@@ -1,5 +1,8 @@
 # Phase 2 contract and validation register
 
+Historical Phase 2 record. Validation and device observations below apply to
+the build and run described here; see [documentation status](README.md).
+
 Phase 1 preserved in local commit `e2939bf`; original template in `dcb39bb`.
 Scope: BLE scanning/advertisements, bounded in-memory history, and explicit
 authorized GATT service enumeration, characteristic reads and notifications.

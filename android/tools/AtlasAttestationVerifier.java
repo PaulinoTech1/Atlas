@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
  * Run directly on a separate trusted workstation:
  *   java tools/AtlasAttestationVerifier.java <bundle.txt> \
  *     [--expected-nonce-b64 <base64-challenge>] \
- *     [--expected-package com.example.atlas] \
+ *     [--expected-package dev.paulinotech.atlas] \
  *     [--expected-signer-sha256 <64-hex>] \
  *     [--expected-boot-key-sha256 <64-hex>] \
  *     [--approved-root-sha256 <64-hex> ...] \

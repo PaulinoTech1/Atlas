@@ -5,15 +5,15 @@
 -keep class com.google.ai.edge.litert.** { *; }
 -dontwarn com.google.ai.edge.litert.**
 
--keep class com.example.atlas.tpu.** { *; }
--keep class com.example.atlas.acquisition.nfc.AtlasHceService { *; }
+-keep class dev.paulinotech.atlas.tpu.** { *; }
+-keep class dev.paulinotech.atlas.acquisition.nfc.AtlasHceService { *; }
 
 # Kotlin Serialization models (HceToken, TelemetryJson)
 -keepattributes *Annotation*, InnerClasses
 -keepclassmembers class kotlinx.serialization.json.** { *** Companion; }
 -keepclasseswithmembers class kotlinx.serialization.json.** { kotlinx.serialization.KSerializer serializer(...); }
--keep,includedescriptorclasses class com.example.atlas.**$$serializer { *; }
--keepclassmembers class com.example.atlas.** { *** Companion; }
+-keep,includedescriptorclasses class dev.paulinotech.atlas.**$$serializer { *; }
+-keepclassmembers class dev.paulinotech.atlas.** { *** Companion; }
 
 # Strip debug/verbose Logcat calls in release builds (MASVS-STORAGE)
 -assumenosideeffects class android.util.Log {
