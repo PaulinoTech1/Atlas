@@ -63,17 +63,36 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-private enum class LabCategory(val label: String) {
+/**
+ * Lab groups. [experimental] groups are hidden until the user turns on "Experimental tools":
+ * Thermal & Power relies on a companion app and estimated values, Generators transmit
+ * (audio tones, IR and optical Morse), and Silicon is low-level probing. None of them is part
+ * of the verified feature set, so they are not shown by default.
+ */
+internal enum class LabCategory(val label: String, val experimental: Boolean = false) {
     ALL("All"),
     NET_OPS("NetOps / IT"),
     BLUE_TEAM("Blue Team"),
-    THERMAL("Thermal & Power"),
+    THERMAL("Thermal & Power", experimental = true),
     RF_TPU("RF & TPU"),
     SENSORS("Sensors"),
     TOOLS_QR("Tools & QR"),
     NET_CRYPTO("Net & Crypto"),
-    GENERATORS("Generators"),
-    SILICON("Silicon")
+    GENERATORS("Generators", experimental = true),
+    SILICON("Silicon", experimental = true);
+
+    companion object {
+        /** Groups offered as filter chips for the current experimental setting. */
+        fun visible(showExperimental: Boolean): List<LabCategory> = entries.filter { showExperimental || !it.experimental }
+
+        /** The selected group, falling back to All when it is hidden or unknown. */
+        fun resolve(label: String, showExperimental: Boolean): LabCategory =
+            visible(showExperimental).firstOrNull { it.label == label } ?: ALL
+
+        /** Whether tools of [cat] are listed while [active] is the selected filter. */
+        fun shows(active: LabCategory, cat: LabCategory, showExperimental: Boolean): Boolean =
+            (showExperimental || !cat.experimental) && (active == ALL || active == cat)
+    }
 }
 
 fun LazyListScope.hardwareLabContent(
@@ -92,10 +111,12 @@ fun LazyListScope.hardwareLabContent(
     onRequestRangingPermission: () -> Unit = {},
     onRequestCameraPermission: () -> Unit = {},
     selectedCategory: String = "All",
-    onSelectCategory: (String) -> Unit = {}
+    onSelectCategory: (String) -> Unit = {},
+    showExperimental: Boolean = false,
+    onShowExperimentalChange: (Boolean) -> Unit = {}
 ) {
-    val activeCat = LabCategory.entries.firstOrNull { it.label == selectedCategory } ?: LabCategory.ALL
-    fun show(cat: LabCategory) = activeCat == LabCategory.ALL || activeCat == cat
+    val activeCat = LabCategory.resolve(selectedCategory, showExperimental)
+    fun show(cat: LabCategory) = LabCategory.shows(activeCat, cat, showExperimental)
 
     item(key = "lab-intro") {
         val airGap by AtlasSecurityGuards.airGapMode.collectAsState()
@@ -110,7 +131,7 @@ fun LazyListScope.hardwareLabContent(
         ItemColumn {
             SectionTitle("Pixel Hardware Lab")
             Text(
-                "100% Pixel-native field multitool: Thermal & Wattmeter Lab + MLX90632 companion, 6 Tensor G5 TPU engines + 8-Core ARMv9 CPU, Android 17 Ranging (BLE 6.0 CS · UWB · RTT), Wi-Fi Aware NAN, Wi-Fi 7 PHY & LAN Sweeper, Titan M2 StrongBox HSM, 940 nm IR detector, GNSS L1/L5 skyplot, Arduino Uno R3 OTG, and live Paranoia Security Dossier.",
+                "Tools that read this Pixel's own sensors and radios and run small models on its Tensor G5 NPU, with the source of every value shown. Experimental tools are hidden until you turn them on.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -142,13 +163,19 @@ fun LazyListScope.hardwareLabContent(
                     onClick = { vm.setAirGapMode(!airGap) },
                     label = { Text(if (airGap) "App TX/Net Lock: ON" else "App TX/Net Lock: OFF") }
                 )
-                LabCategory.entries.forEach { cat ->
+                LabCategory.visible(showExperimental).forEach { cat ->
                     FilterChip(
                         selected = activeCat == cat,
                         onClick = { onSelectCategory(cat.label) },
                         label = { Text(cat.label) }
                     )
                 }
+                FilterChip(
+                    selected = showExperimental,
+                    onClick = { onShowExperimentalChange(!showExperimental) },
+                    label = { Text(if (showExperimental) "Experimental tools: ON" else "Experimental tools: OFF") },
+                    modifier = Modifier.testTag("lab-experimental-toggle")
+                )
             }
         }
     }
@@ -157,8 +184,8 @@ fun LazyListScope.hardwareLabContent(
         item(key = "lab-netops-tpu") {
             LabToolWithGuide(AtlasToolGuide.TPU_NETOPS_BRAIN) {
                 TpuTriageCard(
-                    title = "Tensor G5 NetOps & Security Triage (TPU #6)",
-                    subtitle = "Fuses your latest Gateway/ISP latency, HTTP waterfall, TLS, OWASP headers, DNS hygiene & NTP probes on Tensor G5 NPU (~0.9 ms) to diagnose root cause — then unloads to 0.00 mW.",
+                    title = "Tensor G5 NetOps & Security Triage",
+                    subtitle = "Fuses your latest Gateway/ISP latency, HTTP waterfall, TLS, OWASP headers, DNS hygiene & NTP probes on Tensor G5 NPU (~0.9 ms) to diagnose root cause — then releases the models.",
                     buttonLabel = "Run Tensor G5 NetOps Triage",
                     result = state.netOpsTpu,
                     running = state.netOpsTpuBusy,
@@ -188,7 +215,7 @@ fun LazyListScope.hardwareLabContent(
         item(key = "lab-env-fusion-tpu") {
             LabToolWithGuide(AtlasToolGuide.TPU_ENV_FUSION) {
                 TpuTriageCard(
-                    title = "Tensor G5 Multi-Sensor Environment Fusion (TPU #5)",
+                    title = "Tensor G5 Multi-Sensor Environment Fusion",
                     subtitle = "Fuses live Magnetometer EMF, Thermal/Wattmeter, Optical/Flicker, Barometer, Vibration & SPL on Tensor G5 NPU (~0.9 ms) to classify server racks, power conduits, or concealed electronics.",
                     buttonLabel = "Run Tensor G5 Sensor-Fusion Scan",
                     result = state.envFusionTpu,
@@ -326,7 +353,7 @@ private fun TpuTripleBenchCard(vm: HardwareLabViewModel, state: HardwareLabUiSta
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
                 Text("Tensor G5 Triple-TPU Benchmark", style = MaterialTheme.typography.titleMedium)
-                Text(if (b.running) "RUNNING" else "0.00 mW idle", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text(if (b.running) "RUNNING" else "IDLE", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             }
             Text(b.status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (b.running) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -677,7 +704,7 @@ private fun AcousticTpuCard(
                     }
                 }
             }
-            Text("Processes 48 kHz frames in RAM only; never records or saves audio. TPU unloads automatically on stop (0.00 mW).",
+            Text("Processes 48 kHz frames in RAM only; never records or saves audio. The model is released automatically on stop.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

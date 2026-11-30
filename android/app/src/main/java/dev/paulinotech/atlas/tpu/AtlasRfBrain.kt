@@ -14,7 +14,7 @@ import kotlin.math.ln
 import kotlin.math.sqrt
 
 enum class TpuBackendKind(val label: String) {
-    UNLOADED("Unloaded (0.00 mW idle)"),
+    UNLOADED("Unloaded (model released)"),
     TENSOR_G5_NPU("Tensor G5 TPU (NPU)"),
     CPU_XNNPACK("LiteRT CPU (XNNPACK)"),
     FALLBACK_RULES("Deterministic fallback")

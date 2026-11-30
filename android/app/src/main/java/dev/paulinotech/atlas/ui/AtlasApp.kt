@@ -150,6 +150,7 @@ fun AtlasApp(
     var bleHistoryLimit by rememberSaveable { mutableStateOf(25) }
     var wifiApLimit by rememberSaveable { mutableStateOf(25) }
     var labCategory by rememberSaveable { mutableStateOf("All") }
+    var labShowExperimental by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(page, storage.loaded) {
         if (storage.loaded && (page == "History" || page == "Settings")) telemetry.refresh()
     }
@@ -164,7 +165,7 @@ fun AtlasApp(
             if (bluetoothVisible) {
                 bluetooth.stopAll()
                 bluetoothSpatial?.stopSpatialAcquisition("Spatial sensors released — left Bluetooth screen")
-                rfBrain?.release("TPU unloaded — Bluetooth screen inactive (0.00 mW)")
+                rfBrain?.release("TPU unloaded — Bluetooth screen inactive (model released)")
             }
         }
     }
@@ -179,7 +180,7 @@ fun AtlasApp(
         if (ble.scanning && ble.devices.isNotEmpty()) {
             brain.analyzeBatch(ble.devices, ble.history, wifi, cell, ble.selectedAddress)
         } else if (!ble.scanning && !rfBrainState.busy && rfBrainState.backend != dev.paulinotech.atlas.tpu.TpuBackendKind.UNLOADED) {
-            brain.release("Scan finished — TPU unloaded (0.00 mW idle)")
+            brain.release("Scan finished — TPU unloaded (model released)")
         }
     }
     val wifiVisible = selected?.type == RadioType.WIFI
@@ -346,7 +347,8 @@ fun AtlasApp(
                         onRequestNearbyWifiPermission = onRequestNearbyWifiPermission,
                         onRequestRangingPermission = onRequestRangingPermission,
                         onRequestCameraPermission = onRequestCameraPermission,
-                        selectedCategory = labCategory, onSelectCategory = { labCategory = it }
+                        selectedCategory = labCategory, onSelectCategory = { labCategory = it },
+                        showExperimental = labShowExperimental, onShowExperimentalChange = { labShowExperimental = it }
                     )
                     selected?.type == RadioType.BLUETOOTH -> bluetoothContent(
                         selected, bluetooth, ble, gatt, blePermissionsMissing, radioNotice, cue(RadioType.BLUETOOTH), saveAll, onBlePermissions,

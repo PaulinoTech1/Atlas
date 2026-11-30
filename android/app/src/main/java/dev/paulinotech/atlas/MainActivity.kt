@@ -500,7 +500,7 @@ class MainActivity : FragmentActivity() {
         if (::cellular.isInitialized) cellular.stop("Stopped — app inactive")
         if (::nfc.isInitialized) nfc.stop("Stopped — app inactive")
         NfcHceVault.setEnabled(false)
-        if (::rfBrain.isInitialized) rfBrain.release("TPU unloaded — app inactive (0.00 mW)")
+        if (::rfBrain.isInitialized) rfBrain.release("TPU unloaded — app inactive (model released)")
         if (::hardwareLab.isInitialized) {
             // Scrub any revealed plaintext from ViewModel RAM on app switch
             hardwareLab.hideRevealedSecrets()

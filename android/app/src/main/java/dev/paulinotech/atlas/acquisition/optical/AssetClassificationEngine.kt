@@ -237,7 +237,7 @@ object AssetClassificationEngine {
 
     /**
      * Verifies actual Tensor G5 LiteRT execution capability (using Atlas's existing AOT-compiled G5 model
-     * as a runtime probe) and closes the session immediately so SSWRP_TPU returns to 0.00 mW idle.
+     * as a runtime probe) and closes the session immediately so SSWRP_TPU is released.
      */
     fun verifyTensorG5Runtime(context: Context): BackendVerificationStatus {
         val app = context.applicationContext

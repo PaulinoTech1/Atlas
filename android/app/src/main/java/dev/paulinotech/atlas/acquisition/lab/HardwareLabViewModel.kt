@@ -58,9 +58,9 @@ data class HardwareLabUiState(
     val blueTeam: BlueTeamUiState = BlueTeamUiState(),
     val netOps: NetOpsUiState = NetOpsUiState(),
     val computeCenter: ComputeCenterUiState = ComputeCenterUiState(),
-    val envFusionTpu: dev.paulinotech.atlas.tpu.TpuTriageResult = dev.paulinotech.atlas.tpu.TpuTriageResult(engineTitle = "TPU #5 Sensor-Fusion Brain"),
+    val envFusionTpu: dev.paulinotech.atlas.tpu.TpuTriageResult = dev.paulinotech.atlas.tpu.TpuTriageResult(engineTitle = "Sensor-Fusion Brain"),
     val envFusionBusy: Boolean = false,
-    val netOpsTpu: dev.paulinotech.atlas.tpu.TpuTriageResult = dev.paulinotech.atlas.tpu.TpuTriageResult(engineTitle = "TPU #6 NetOps/Sec Brain"),
+    val netOpsTpu: dev.paulinotech.atlas.tpu.TpuTriageResult = dev.paulinotech.atlas.tpu.TpuTriageResult(engineTitle = "NetOps/Sec Brain"),
     val netOpsTpuBusy: Boolean = false,
     val arduino: ArduinoUnoUiState = ArduinoUnoUiState(),
     val runtimeDefense: dev.paulinotech.atlas.security.RuntimeDefenseReport = dev.paulinotech.atlas.security.RuntimeDefenseReport(),
@@ -279,7 +279,7 @@ class HardwareLabViewModel(private val appContext: Context) : ViewModel() {
                         acoustic = cur.acoustic.copy(
                             running = false,
                             backend = TpuBackendKind.UNLOADED,
-                            status = "Acoustic analyzer stopped — TPU unloaded (0.00 mW)"
+                            status = "Acoustic analyzer stopped — TPU unloaded (model released)"
                         )
                     )
                 }
@@ -312,7 +312,7 @@ class HardwareLabViewModel(private val appContext: Context) : ViewModel() {
                         acoustic = result.copy(
                             running = false,
                             backend = TpuBackendKind.UNLOADED,
-                            status = "Self-test (19.5 kHz) on ${result.backend.label}: ${result.topClass} (${(result.topConfidence * 100).toInt()}%) in ${"%.2f".format(result.latencyMs ?: 0f)} ms — TPU unloaded (0.00 mW)"
+                            status = "Self-test (19.5 kHz) on ${result.backend.label}: ${result.topClass} (${(result.topConfidence * 100).toInt()}%) in ${"%.2f".format(result.latencyMs ?: 0f)} ms — TPU unloaded (model released)"
                         )
                     )
                 }
@@ -435,7 +435,7 @@ class HardwareLabViewModel(private val appContext: Context) : ViewModel() {
                         vibration = res.copy(
                             running = false,
                             tpuBackend = TpuBackendKind.UNLOADED,
-                            tpuStatus = "Self-test (60 Hz motor) on ${res.tpuBackend.label}: ${res.tpuClass} (${(res.tpuConfidence * 100).toInt()}%) in ${"%.2f".format(res.tpuLatencyMs ?: 0f)} ms — TPU unloaded (0.00 mW)"
+                            tpuStatus = "Self-test (60 Hz motor) on ${res.tpuBackend.label}: ${res.tpuClass} (${(res.tpuConfidence * 100).toInt()}%) in ${"%.2f".format(res.tpuLatencyMs ?: 0f)} ms — TPU unloaded (model released)"
                         )
                     )
                 }
@@ -459,7 +459,7 @@ class HardwareLabViewModel(private val appContext: Context) : ViewModel() {
                     running = false,
                     assessment = "Idle",
                     tpuBackend = TpuBackendKind.UNLOADED,
-                    tpuStatus = "Vibration stopped — TPU unloaded (0.00 mW)"
+                    tpuStatus = "Vibration stopped — TPU unloaded (model released)"
                 )
             )
         }
@@ -1343,7 +1343,7 @@ class HardwareLabViewModel(private val appContext: Context) : ViewModel() {
             )
             val res = dev.paulinotech.atlas.tpu.AtlasTpuEngines.runOneShot(
                 context = appContext,
-                engineTitle = "TPU #5 Multi-Sensor Fusion Brain",
+                engineTitle = "Multi-Sensor Fusion Brain",
                 g5Asset = dev.paulinotech.atlas.tpu.AtlasTpuEngines.ENV_G5,
                 cpuAsset = dev.paulinotech.atlas.tpu.AtlasTpuEngines.ENV_CPU,
                 cachePrefix = "atlas_env_fusion",
@@ -1364,7 +1364,7 @@ class HardwareLabViewModel(private val appContext: Context) : ViewModel() {
             val features = dev.paulinotech.atlas.tpu.AtlasTpuEngines.extractNetOpsFeatures(snap.netOps, snap.blueTeam)
             val res = dev.paulinotech.atlas.tpu.AtlasTpuEngines.runOneShot(
                 context = appContext,
-                engineTitle = "TPU #6 NetOps & Security Brain",
+                engineTitle = "NetOps & Security Brain",
                 g5Asset = dev.paulinotech.atlas.tpu.AtlasTpuEngines.NETOPS_G5,
                 cpuAsset = dev.paulinotech.atlas.tpu.AtlasTpuEngines.NETOPS_CPU,
                 cachePrefix = "atlas_netops_tpu",

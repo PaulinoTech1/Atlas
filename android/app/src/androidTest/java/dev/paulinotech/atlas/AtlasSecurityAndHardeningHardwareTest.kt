@@ -31,7 +31,7 @@ import java.io.File
  * Live Pixel 10 Pro XL Hardware Security, Hardening, Claim-Check & Spatial Solver Suite:
  * 1) SQLCipher AES-256 + Titan M2 StrongBox database encryption verification on real disk file
  * 2) TitanFileEnvelope (ATLS1 AES-256-GCM) real hardware encrypt / decrypt / tamper rejection
- * 3) AtlasRuntimeDefense Paranoia HUD inspection on real device
+ * 3) AtlasRuntimeDefense security dossier inspection on real device
  * 4) App TX/Net Lock enforcement + kernel TrafficStats.getUidTxBytes delta + OS Airplane Mode readback
  * 5) HMAC-SHA256 chained RAM Security Audit Log integrity verification
  * 6) PhoneSelfNoiseArbitrator cross-talk detection sanity check
@@ -87,7 +87,7 @@ class AtlasSecurityAndHardeningHardwareTest {
             assertFalse("secureDeleteFile must remove temp file", tmpFile.exists())
         }
 
-        // 3. AtlasRuntimeDefense Paranoia HUD
+        // 3. AtlasRuntimeDefense security dossier
         val defense = AtlasRuntimeDefense.inspect(ctx)
         assertTrue("Expected APK signing SHA-256", defense.apkSigningSha256.length >= 64)
         assertTrue("Expected telemetryDbEncrypted=true", defense.telemetryDbEncrypted)

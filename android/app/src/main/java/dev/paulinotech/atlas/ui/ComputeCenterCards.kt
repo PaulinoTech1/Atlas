@@ -177,12 +177,12 @@ fun WirelessRfTpuCard(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(false) }
-    var result by remember { mutableStateOf(TpuTriageResult(engineTitle = "TPU #4 Wireless RF Brain")) }
+    var result by remember { mutableStateOf(TpuTriageResult(engineTitle = "Wireless RF Brain")) }
 
     Column(Modifier.fillMaxWidth()) {
         TpuTriageCard(
-            title = "Tensor G5 Wireless RF & Security Brain (TPU #4)",
-            subtitle = "Fuses live Wi-Fi & 5G/LTE telemetry (48 features) on Tensor G5 NPU (~0.9 ms) to classify congestion, attenuation, rogue-AP, or cellular anomaly patterns — then unloads to 0.00 mW.",
+            title = "Tensor G5 Wireless RF & Security Brain",
+            subtitle = "Fuses live Wi-Fi & 5G/LTE telemetry (48 features) on Tensor G5 NPU (~0.9 ms) to classify congestion, attenuation, rogue-AP, or cellular anomaly patterns — then releases the models.",
             buttonLabel = "Run Tensor G5 Wireless Triage",
             result = result,
             running = running,
@@ -193,7 +193,7 @@ fun WirelessRfTpuCard(
                     val next = withContext(Dispatchers.Default) {
                         AtlasTpuEngines.runOneShot(
                             context = ctx,
-                            engineTitle = "TPU #4 Wireless RF Brain",
+                            engineTitle = "Wireless RF Brain",
                             g5Asset = AtlasTpuEngines.WIRELESS_G5,
                             cpuAsset = AtlasTpuEngines.WIRELESS_CPU,
                             cachePrefix = "atlas_wireless_tpu",

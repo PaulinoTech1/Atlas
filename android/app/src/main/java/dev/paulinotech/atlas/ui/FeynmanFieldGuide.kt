@@ -40,7 +40,7 @@ enum class AtlasToolGuide(
         title = "Tensor G5 TPU · RF Brain",
         domainTag = "Electronic Support (ES) · On-Device AI",
         feynmanPicture = "Imagine standing in a crowded dark room where 50 people are clapping at different speeds and volumes. Your ears don't just hear 'noise' — your brain instantly separates a steady metronome from someone clapping frantically to distract you. This tool does the same thing for invisible radio packets: it turns raw Bluetooth, Wi-Fi, and Cellular bursts into a 32-number fingerprint and asks a tiny neural network 'what kind of emitter is this, and is it behaving suspiciously?'",
-        pixelHardware = "Runs an Ahead-Of-Time compiled INT8 neural network directly on Google Tensor G5's dedicated TPU (buenos_b0) in under ~1.2 milliseconds per batch. When scanning stops, Atlas unloads the model so both TPU power rails drop back to 0.00 mW.",
+        pixelHardware = "Runs an Ahead-Of-Time compiled INT8 neural network directly on Google Tensor G5's dedicated TPU (buenos_b0) in under ~1.2 milliseconds per batch. When scanning stops, Atlas releases the model so it no longer holds the accelerator. Atlas does not measure power.",
         readingNumbers = "• Latency (p50 ~1 ms): time for the TPU silicon to classify a target.\n• Archetype + %: best-fit emitter family (Apple FindMy, Flipper/RF Tool, IoT DevBoard, Audio, etc.).\n• Denoised RSSI: smoothed signal estimate that rejects single-packet multipath spikes.\n• Risk meters (0–100%): highlight BLE advertisement floods, persistent trackers, or congested channels.",
         defenseFieldUse = "In defense Electronic Support (ES), automatic emitter classification separates routine consumer clutter from anomalous transmitters (like BLE spam tools or persistent tracking beacons). Honest limit: radio frames can be spoofed, so classifications are triage clues, not legal proof of physical identity."
     ),
@@ -151,9 +151,9 @@ enum class AtlasToolGuide(
     TPU_TRIPLE_BENCH(
         title = "Tensor G5 Triple-Engine TPU Benchmark",
         domainTag = "Edge AI Silicon Telemetry",
-        feynmanPicture = "A normal CPU thinks like one brilliant professor solving math problems one line at a time. A TPU (Tensor Processing Unit) is a stadium full of thousands of tiny calculators doing matrix multiplications all in the exact same clock tick! This benchmark fires all three of Atlas's AOT-compiled INT8 neural networks (RF Brain, Ultrasonic, Vibration) back-to-back on your Tensor G5 NPU so you can measure real-world latency, throughput, and battery current draw — then powers the TPU right back down to 0.00 mW.",
+        feynmanPicture = "A normal CPU thinks like one brilliant professor solving math problems one line at a time. A TPU (Tensor Processing Unit) is a stadium full of thousands of tiny calculators doing matrix multiplications all in the exact same clock tick! This benchmark fires all three of Atlas's AOT-compiled INT8 neural networks (RF Brain, Ultrasonic, Vibration) back-to-back on your Tensor G5 NPU so you can measure real-world latency, throughput, and battery current draw — then releases the model.",
         pixelHardware = "Loads atlas_rf_brain_g5.tflite, atlas_audio_g5.tflite, and atlas_vib_g5.tflite onto Tensor G5 (buenos_b0) via LiteRT 2.3.2 NPU runtime (single DISPATCH_OP partition each), measures p50/p95 ms + ΔI mA, and calls close() on all three.",
-        readingNumbers = "• p50 ~0.9–1.5 ms means ~700–1,000 neural inferences per second.\n• p95 shows worst-case tail latency (DVFS ramp / scheduling).\n• '0.00 mW idle' confirms zero background power leak after completion.",
+        readingNumbers = "• p50 ~0.9–1.5 ms means ~700–1,000 neural inferences per second.\n• p95 shows worst-case tail latency (DVFS ramp / scheduling).\n• 'Model released' means Atlas closed its LiteRT session; it is not a power measurement.",
         defenseFieldUse = "Validating real-time edge-AI inference budgets on tactical mobile silicon — proving a device can classify RF, acoustic, and seismic anomalies at ~1 kHz with zero cloud connectivity."
     ),
     ACOUSTIC_TPU(
@@ -357,7 +357,7 @@ enum class AtlasToolGuide(
         defenseFieldUse = "Personal OPSEC hardening before travel, debugging auth tokens offline without pasting secrets into sketchy web decoders, and verifying passphrase strength locally."
     ),
     SECURITY_DOSSIER(
-        title = "Security & Trust Dossier (Paranoia HUD & App TX/Net Lock)",
+        title = "Security & Trust Dossier (App TX/Net Lock)",
         domainTag = "Runtime Self-Integrity · Scoped Threat Boundaries",
         feynmanPicture = "Real engineering discipline means knowing — and proving — exact boundaries instead of making vague security claims. This dashboard audits Atlas live: build debuggability, Linux TracerPid, virtual capture displays, user MITM CAs, live ATLS1/SQLCipher encryption, an HMAC-SHA256 chained audit trail, and an App TX/Net Lock verified against the Android kernel's own per-UID TrafficStats egress counter. It also states its exact failure modes openly: an app switch is NOT a hardware air-gap unless OS Airplane Mode is also enabled.",
         pixelHardware = "Audits /proc/self/status TracerPid, DisplayManager virtual displays, Android 14+ ScreenCaptureCallback, TrafficStats.getUidTxBytes(), Settings.Global.AIRPLANE_MODE_ON, AndroidCAStore user CAs, PackageManager signing SHA-256, HIDE_OVERLAY_WINDOWS, SQLCipher 16KB AES-256 (key sealed in Titan M2), and ATLS1 file envelopes.",
@@ -440,31 +440,31 @@ enum class AtlasToolGuide(
         title = "Tensor G5 TPU (6-Engine) + 8-Core ARMv9 CPU Command Center",
         domainTag = "Heterogeneous Silicon · NPU vs. ARMv9 CPU",
         feynmanPicture = "A modern phone chip isn't one brain — it's a team of specialists! Your Tensor G5 NPU (TPU) is a giant grid of INT8 multiply-accumulate tiles that crushes neural networks in ~1 millisecond while sipping milliwatts. Meanwhile, your 8-core ARMv9 CPU (1× Cortex-X4 Prime + 5× A725 + 2× A520) dominates branching logic, high-precision 64-bit FFT DSP, hardware AES/SHA encryption, and parallel network sockets. Putting each workload on the right silicon makes the whole app dramatically faster and cooler.",
-        pixelHardware = "Runs all 6 AOT-compiled Tensor G5 single-DISPATCH_OP models head-to-head against CPU XNNPACK, reads live per-core cpufreq clocks (cpu0..cpu7), benchmarks 8-core 4096-pt Radix-2 FFT + ARMv9 SHA-256/AES-256-GCM crypto, and drives an 8-core parallel /24 subnet sweeper. Strictly unloads all TPUs to 0.00 mW when idle.",
+        pixelHardware = "Runs all 6 AOT-compiled Tensor G5 single-DISPATCH_OP models head-to-head against CPU XNNPACK, reads live per-core cpufreq clocks (cpu0..cpu7), benchmarks 8-core 4096-pt Radix-2 FFT + ARMv9 SHA-256/AES-256-GCM crypto, and drives an 8-core parallel /24 subnet sweeper. Releases every model when the run ends.",
         readingNumbers = "• NPU p50 ms vs CPU p50 ms: direct latency comparison for identical INT8 models.\n• FFT Scaling (×): how cleanly DSP work scales from 1 core to 8 cores.\n• SHA-256 / AES-256-GCM MB/s: measures your Pixel's dedicated ARMv9 hardware crypto pipelines.",
         defenseFieldUse = "Verifying real Tensor G5 NPU acceleration (6/6 engines), stress-testing thermal headroom, and sweeping an entire /24 LAN subnet across IT ports in ~2 seconds using all 8 CPU cores."
     ),
     TPU_WIRELESS_BRAIN(
-        title = "Tensor G5 Wireless RF & Security Brain (TPU #4)",
+        title = "Tensor G5 Wireless RF & Security Brain",
         domainTag = "Edge AI · Multi-Band Wi-Fi & 5G/LTE Triage",
         feynmanPicture = "A single number like '-95 dBm' rarely tells the whole story — is it a weak cell edge, heavy urban Wi-Fi congestion, an Evil-Twin clone, or an isolated cellular anomaly? By feeding 48 simultaneous Wi-Fi and 5G/LTE measurements into a dedicated neural network compiled straight for your Tensor G5 NPU, Atlas classifies the whole RF picture in under a millisecond.",
-        pixelHardware = "Extracts a 48-float feature vector from live WifiManager ScanResults and TelephonyManager 5G/LTE telemetry, runs one-shot INT8 inference on Google Tensor G5 (atlas_wireless_tpu_g5.tflite), and immediately closes the session to return TPU rails to 0.00 mW.",
+        pixelHardware = "Extracts a 48-float feature vector from live WifiManager ScanResults and TelephonyManager 5G/LTE telemetry, runs one-shot INT8 inference on Google Tensor G5 (atlas_wireless_tpu_g5.tflite), and closes the session immediately afterwards.",
         readingNumbers = "• Top Class & Confidence %: primary diagnosed RF regime across 6 wireless patterns.\n• RF Health %: composite signal & channel quality score.\n• RF Risk %: heuristic anomaly score (elevated for Evil-Twin mismatches, legacy downgrades, or isolated strong cells).",
         defenseFieldUse = "Instant field triage when stepping into a new building or RF environment — spotting co-channel congestion, cell-edge attenuation, or wireless anomaly patterns in a single tap."
     ),
     TPU_ENV_FUSION(
-        title = "Tensor G5 Multi-Sensor Environment Fusion Brain (TPU #5)",
+        title = "Tensor G5 Multi-Sensor Environment Fusion Brain",
         domainTag = "Edge AI · Cross-Sensor Physical Fusion",
         feynmanPicture = "A server rack doesn't just make noise — it simultaneously radiates magnetic AC ripple, blows warm air, hums acoustically, and vibrates! Looking at one sensor alone can fool you, so Atlas fuses 32 live measurements across your Pixel's magnetometer, die thermometers, wattmeter, optical flicker sensor, barometer, IMU, and microphone into a single Tensor G5 NPU model.",
-        pixelHardware = "Snapshots live readings from Atlas's EMF, Thermal/Wattmeter, Optical/Baro, Vibration, and Acoustic SPL engines into a 32-float vector, runs on Tensor G5 NPU (atlas_env_fusion_g5.tflite), then unloads cleanly to 0.00 mW.",
+        pixelHardware = "Snapshots live readings from Atlas's EMF, Thermal/Wattmeter, Optical/Baro, Vibration, and Acoustic SPL engines into a 32-float vector, runs on Tensor G5 NPU (atlas_env_fusion_g5.tflite), then releases the model.",
         readingNumbers = "• Top Environment Class: Quiet Open Air, Office/LED, Server Rack, Power Conduit, Vehicle Cabin, or Concealed Electronics.\n• EMI Index %: electromagnetic interference intensity.\n• Anomaly %: localized multi-sensor deviation score.",
         defenseFieldUse = "Physical site sweeps — identifying hidden power conduits, server-room thermal/EMI hotspots, or active concealed electronics by fusing multiple independent physics sensors at once."
     ),
     TPU_NETOPS_BRAIN(
-        title = "Tensor G5 NetOps & Security Posture Brain (TPU #6)",
+        title = "Tensor G5 NetOps & Security Posture Brain",
         domainTag = "Edge AI · Fault Isolation & Blue-Team Triage",
-        feynmanPicture = "After running gateway latency, ISP jitter, HTTP waterfall, TLS cert checks, OWASP headers, DNS DMARC, and NTP drift probes, you have dozens of numbers to correlate. TPU #6 reads all 32 diagnostic metrics together in under a millisecond and points straight at the biggest bottleneck or security gap.",
-        pixelHardware = "Synthesizes live outputs from Atlas's NetOps/IT and Blue-Team engines into a 32-float vector, runs INT8 inference on Tensor G5 NPU (atlas_netops_tpu_g5.tflite), and immediately unloads to 0.00 mW.",
+        feynmanPicture = "After running gateway latency, ISP jitter, HTTP waterfall, TLS cert checks, OWASP headers, DNS DMARC, and NTP drift probes, you have dozens of numbers to correlate. reads all 32 diagnostic metrics together in under a millisecond and points straight at the biggest bottleneck or security gap.",
+        pixelHardware = "Synthesizes live outputs from Atlas's NetOps/IT and Blue-Team engines into a 32-float vector, runs INT8 inference on Tensor G5 NPU (atlas_netops_tpu_g5.tflite), and releases the model immediately afterwards.",
         readingNumbers = "• Top Triage Class: pinpoints Healthy Stack vs. Local LAN, Upstream ISP, DNS/TLS Latency, Crypto Hygiene, or Web/Email Spoofing.\n• Net Health % & Hardening %: twin executive scores for latency health vs. cryptographic/OWASP defense.",
         defenseFieldUse = "Rapid incident triage and executive posture scoring — turning raw multi-tool network and Blue-Team probes into an immediate prioritized diagnosis."
     ),

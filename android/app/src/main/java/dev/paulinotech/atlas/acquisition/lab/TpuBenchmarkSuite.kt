@@ -26,7 +26,7 @@ data class TpuEngineBenchRow(
 @Immutable
 data class TpuBenchUiState(
     val running: Boolean = false,
-    val status: String = "Runs all 3 Tensor G5 TPU models (RF Brain, Ultrasonic & Vibration) back-to-back, then unloads to 0.00 mW.",
+    val status: String = "Runs all 3 Tensor G5 TPU models (RF Brain, Ultrasonic & Vibration) back-to-back, then releases the models.",
     val rows: List<TpuEngineBenchRow> = emptyList(),
     val summaryLine: String = "",
     val error: String? = null
@@ -35,7 +35,7 @@ data class TpuBenchUiState(
 /**
  * On-demand Triple-Engine Tensor G5 TPU Live Benchmark.
  * Benchmarks RF Brain, Ultrasonic/Acoustic, and Mechanical Vibration models back-to-back,
- * measures combined p50/p95/throughput, and strictly unloads every engine back to 0.00 mW idle.
+ * measures combined p50/p95/throughput, and releases every model afterwards.
  */
 object TpuBenchmarkSuite {
 
@@ -102,7 +102,7 @@ object TpuBenchmarkSuite {
 
             TpuBenchUiState(
                 running = false,
-                status = "Completed ${rows.size * iterations} inferences in ${totalMs} ms — all 3 TPUs unloaded (0.00 mW)",
+                status = "Completed ${rows.size * iterations} inferences in ${totalMs} ms — all 3 TPUs unloaded (model released)",
                 rows = rows,
                 summaryLine = "$npuCount/3 engines on Tensor G5 NPU · Mean p50 ${"%.2f".format(avgP50)} ms$deltaMa",
                 error = null

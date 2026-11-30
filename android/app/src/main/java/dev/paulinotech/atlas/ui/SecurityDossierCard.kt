@@ -41,7 +41,7 @@ fun SecurityDossierCard(vm: HardwareLabViewModel, state: HardwareLabUiState) {
     Surface(Modifier.fillMaxWidth().testTag("lab-security-dossier-card"), shape = MaterialTheme.shapes.medium, tonalElevation = 2.dp) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
-                Text("Security & Trust Dossier (Paranoia HUD)", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                Text("Security & Trust Dossier", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                 Text(
                     if (def.riskCount == 0) "ZERO RISKS ✓" else "${def.riskCount} NOTICE(S)",
                     style = MaterialTheme.typography.labelLarge,

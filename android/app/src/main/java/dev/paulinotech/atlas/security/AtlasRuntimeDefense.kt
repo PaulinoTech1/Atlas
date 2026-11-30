@@ -60,7 +60,7 @@ data class RuntimeDefenseReport(
             "Jetpack Compose Material3 (UI & GPU Canvas)",
             "AndroidX Room + SQLCipher Android 4.20 (AES-256, 16KB aligned)",
             "Kotlin Coroutines & Kotlinx Serialization",
-            "Google LiteRT 2.3.2 + Tensor G5 NPU Runtime (0.00 mW idle)",
+            "Google LiteRT 2.3.2 + Tensor G5 NPU Runtime (model released)",
             "ZXing Core 3.5.3 (pure-Java offline QR/Barcode)",
             "Zero Ad SDKs · Zero Analytics · Zero Crashlytics · Zero Embedded Browser Engines"
         )
@@ -68,7 +68,7 @@ data class RuntimeDefenseReport(
 }
 
 /**
- * Non-blocking Runtime Self-Integrity Watchdog & Transparency Dossier (Paranoia HUD).
+ * Non-blocking Runtime Self-Integrity Watchdog & Transparency Dossier.
  * Inspects ptrace/debugger, APK signing cert SHA-256, virtual/screen-capture displays,
  * user-installed MITM root CAs, system HTTP proxies, and live ATLS1 / SQLCipher at-rest encryption.
  * Never bricks RF tools — warns transparently and lets the UI tighten vault locks automatically.

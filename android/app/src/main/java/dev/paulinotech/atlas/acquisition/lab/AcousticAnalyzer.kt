@@ -13,7 +13,7 @@ import kotlin.math.sqrt
 data class AcousticUiState(
     val running: Boolean = false,
     val backend: TpuBackendKind = TpuBackendKind.UNLOADED,
-    val status: String = "Acoustic / ultrasonic analyzer idle (TPU unloaded, 0.00 mW)",
+    val status: String = "Acoustic / ultrasonic analyzer idle (model released)",
     val topClass: String = "Idle",
     val topConfidence: Float = 0f,
     val ultrasonicScore: Float = 0f,

@@ -23,7 +23,7 @@ import java.io.File
 data class RfBrainUiState(
     val backend: TpuBackendKind = TpuBackendKind.UNLOADED,
     val busy: Boolean = false,
-    val status: String = "TPU unloaded (0.00 mW idle). Starts automatically on scan or self-test.",
+    val status: String = "TPU unloaded (model released). Starts automatically on scan or self-test.",
     val totalInferences: Long = 0,
     val lastLatencyMs: Float? = null,
     val p50LatencyMs: Float? = null,
@@ -78,7 +78,7 @@ class RfBrainViewModel(
                         error = null
                     )
                 }
-                if (releaseAfter) releaseLocked("Analysis complete — TPU released (0.00 mW idle)")
+                if (releaseAfter) releaseLocked("Analysis complete — TPU released (model released)")
             }
         }
     }
@@ -146,7 +146,7 @@ class RfBrainViewModel(
                 val p50 = runLatencies[runLatencies.size / 2]
                 val p95 = runLatencies[((runLatencies.size - 1) * 95) / 100]
                 val activeKind = lastRes?.backend ?: backend.kind
-                releaseLocked("Self-test passed on ${activeKind.label}: p50 ${"%.2f".format(p50)} ms, p95 ${"%.2f".format(p95)} ms — TPU unloaded (0.00 mW)")
+                releaseLocked("Self-test passed on ${activeKind.label}: p50 ${"%.2f".format(p50)} ms, p95 ${"%.2f".format(p95)} ms — TPU unloaded (model released)")
                 mutable.update { cur ->
                     cur.copy(
                         busy = false,
@@ -160,8 +160,8 @@ class RfBrainViewModel(
         }
     }
 
-    /** Release the LiteRT session so SSWRP_TPU powers off to 0.00 mW Core + 0.00 mW SRAM when idle. */
-    fun release(reason: String = "TPU unloaded (0.00 mW idle)") {
+    /** Release the LiteRT session so the accelerator is no longer held by Atlas while idle. */
+    fun release(reason: String = "TPU unloaded (model released)") {
         viewModelScope.launch(Dispatchers.Default) {
             lock.withLock { releaseLocked(reason) }
         }

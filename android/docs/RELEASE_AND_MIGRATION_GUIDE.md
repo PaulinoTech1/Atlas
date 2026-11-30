@@ -15,7 +15,7 @@ Debug builds set `android:debuggable="true"` (allowing an authorized ADB client 
 2. **Verify release APK security invariants** (zero `debuggable`, zero `allowBackup`, R8 minified, 16 KB page-aligned native libraries):
    - Confirm `android:debuggable` is absent or `false` in the compiled release manifest (`aapt2 dump badging` / `apkanalyzer manifest print`).
    - Confirm `android:allowBackup="false"` and `android:networkSecurityConfig` are intact.
-   - Confirm `Security & Trust Dossier (Paranoia HUD)` reports `Build Mode: RELEASE (debuggable=false ✓)` and `adb shell run-as dev.paulinotech.atlas id` fails with `Package 'dev.paulinotech.atlas' is not debuggable`.
+   - Confirm `Security & Trust Dossier` reports `Build Mode: RELEASE (debuggable=false ✓)` and `adb shell run-as dev.paulinotech.atlas id` fails with `Package 'dev.paulinotech.atlas' is not debuggable`.
 
 ---
 

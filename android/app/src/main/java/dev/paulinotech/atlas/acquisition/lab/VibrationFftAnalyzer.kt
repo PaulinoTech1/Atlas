@@ -34,7 +34,7 @@ data class VibrationUiState(
     val rotationalScore: Float = 0f,
     val tpuLatencyMs: Float? = null,
     val tpuBackend: TpuBackendKind = TpuBackendKind.UNLOADED,
-    val tpuStatus: String = "Vibration Tensor G5 TPU unloaded (0.00 mW)"
+    val tpuStatus: String = "Vibration Tensor G5 TPU unloaded (model released)"
 )
 
 data class VibrationFrameBundle(

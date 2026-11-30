@@ -77,7 +77,7 @@ data class ParallelLanSweepResult(
 @Immutable
 data class ComputeCenterUiState(
     val duelRunning: Boolean = false,
-    val duelStatus: String = "Runs ALL 6 Tensor G5 TPU models head-to-head against ARMv9 CPU XNNPACK, then unloads to 0.00 mW.",
+    val duelStatus: String = "Runs ALL 6 Tensor G5 TPU models head-to-head against ARMv9 CPU XNNPACK, then releases the models.",
     val duelRows: List<TpuVsCpuRow> = emptyList(),
     val duelSummary: String = "",
     val cpuBench: CpuComputeResult = CpuComputeResult(),
@@ -146,7 +146,7 @@ object HeterogeneousComputeEngine {
         }
     }
 
-    /** Head-to-head 6-Engine Tensor G5 NPU vs ARMv9 CPU XNNPACK Duel (strictly unloads all 6 to 0.00 mW). */
+    /** Head-to-head 6-Engine Tensor G5 NPU vs ARMv9 CPU XNNPACK Duel (releases all six models afterwards). */
     suspend fun runSixEngineTpuVsCpuDuel(context: Context, iterations: Int = 40): Triple<String, String, List<TpuVsCpuRow>> =
         withContext(Dispatchers.Default) {
             val app = context.applicationContext
@@ -211,7 +211,7 @@ object HeterogeneousComputeEngine {
             val meanNpu = rows.map { it.npuP50Ms }.filter { it > 0f }.average().toFloat()
             val meanCpu = rows.map { it.cpuP50Ms }.filter { it > 0f }.average().toFloat()
 
-            val status = "Completed ${rows.size * iterations * 2} NPU+CPU inferences in ${elapsed} ms — all 6 TPUs unloaded (0.00 mW)"
+            val status = "Completed ${rows.size * iterations * 2} NPU+CPU inferences in ${elapsed} ms — all 6 TPUs unloaded (model released)"
             val summary = "$npuCount/6 on Tensor G5 NPU · Mean NPU ${"%.2f".format(meanNpu)} ms vs CPU ${"%.2f".format(meanCpu)} ms$deltaMa"
             Triple(status, summary, rows)
         }

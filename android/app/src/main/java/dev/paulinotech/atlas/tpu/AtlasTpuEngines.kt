@@ -23,7 +23,7 @@ import kotlin.math.ln
 @Immutable
 data class TpuTriageResult(
     val engineTitle: String = "",
-    val backendLabel: String = "Unloaded (0.00 mW)",
+    val backendLabel: String = "Unloaded (model released)",
     val topLabel: String = "Idle — tap Run to infer on Tensor G5 TPU",
     val confidencePct: Int = 0,
     val primaryScoreLabel: String = "",
@@ -38,10 +38,10 @@ data class TpuTriageResult(
 
 /**
  * Pure feature-extraction + one-shot Tensor G5 NPU inference for Atlas's 3 newest TPU engines:
- * - TPU #4: Multi-Band Wireless RF & Security Brain (48 -> 8)
- * - TPU #5: Multi-Sensor Physical Environment & Electronics Fusion Brain (32 -> 8)
- * - TPU #6: NetOps & Blue-Team Posture Triage Brain (32 -> 8)
- * Every call strictly closes the backend in finally {} so SSWRP_TPU returns to 0.00 mW idle.
+ * - Multi-Band Wireless RF & Security Brain (48 -> 8)
+ * - Multi-Sensor Physical Environment & Electronics Fusion Brain (32 -> 8)
+ * - NetOps & Blue-Team Posture Triage Brain (32 -> 8)
+ * Every call strictly closes the backend in finally {} so SSWRP_TPU is released.
  */
 object AtlasTpuEngines {
     const val WIRELESS_G5 = "tpu/atlas_wireless_tpu_g5.tflite"
@@ -249,7 +249,7 @@ object AtlasTpuEngines {
                 secondaryScoreLabel = secondaryScoreLabel,
                 secondaryScorePct = p2,
                 inferenceMs = ms,
-                summaryDetail = "${top.first} (${(top.second * 100).toInt()}%) · $primaryScoreLabel $p1% · $secondaryScoreLabel $p2% · ${"%.2f".format(ms)} ms on ${backend.kind.label} (unloaded to 0.00 mW)",
+                summaryDetail = "${top.first} (${(top.second * 100).toInt()}%) · $primaryScoreLabel $p1% · $secondaryScoreLabel $p2% · ${"%.2f".format(ms)} ms on ${backend.kind.label} (model released)",
                 classScores = pairs
             )
         } catch (e: Exception) {
