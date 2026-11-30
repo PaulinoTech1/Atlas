@@ -3,10 +3,19 @@
 Native Kotlin / Jetpack Compose Android diagnostics foundation in the original
 Android Studio project. Minimum API 31; compile/target API 37.
 
+Atlas RF remains in development and is intended for professionals evaluating
+and improving it in a controlled environment. The debug APK is intentionally
+debuggable and uses an Android Debug signing certificate. A person or computer
+with authorized ADB access to a device can inspect or change Atlas app files
+and process state. Select devices and data with that access in mind. A debug
+build and the focused security checks recorded in this repository do not
+establish release readiness or a comprehensive security clearance.
+
 The current source is version **0.7.0-preview**. Persistent **Overview**, **History**,
 **Settings** and **Project** tabs keep the current tools accessible while showing
 future work honestly. The Atlas launcher icon replaces the Android template icon.
-See [preview delivery and validation](docs/USABLE_PREVIEW.md).
+The [usable-preview report](docs/USABLE_PREVIEW.md) records an older
+`0.6.1-preview` run. Its results do not validate this version.
 
 Phase 6 adds explicit local saves to Room, searchable/paged history, DataStore
 retention preferences and versioned JSON exports through Android's file picker.
@@ -90,4 +99,5 @@ precise-location permission dialogs. It does not change network/SIM/radio modes:
 
 APK: `app/build/outputs/apk/debug/app-debug.apk` (development/debug signing).
 The template is preserved in local Git commit `dcb39bb` and validated Phase 1 in
-`e2939bf`, Phase 2 in `bd8b56f`, and Phase 3 in `f1241f5`; no remote push was made.
+`e2939bf`, Phase 2 in `bd8b56f`, and Phase 3 in `f1241f5`. Those commits and
+the linked phase reports are historical evidence for their recorded runs.

@@ -6,7 +6,7 @@ This document defines the controlled release cutover, signing-identity migration
 
 ## 1. Non-Debuggable Release Build Validation
 
-Debug builds set `android:debuggable="true"` (allowing a paired ADB client to run `run-as com.example.atlas`). Before any wider or field distribution beyond the developer's Pixel:
+Debug builds set `android:debuggable="true"` (allowing an authorized ADB client to run `run-as com.example.atlas`). Controlled professional development testing may use a debug build with that access understood. Before general release or field distribution:
 
 1. **Build & shrink release APK:**
    ```powershell
