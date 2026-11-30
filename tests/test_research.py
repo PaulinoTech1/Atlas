@@ -3,6 +3,7 @@
 import datetime as dt
 import http.client
 import json
+import platform
 import statistics
 import tempfile
 import threading
@@ -66,7 +67,9 @@ class ResearchTests(unittest.TestCase):
         r = self.call(
             "research", dataset="ble", session_id=sid, window=8, threshold_db=20
         )
-        self.assertIn("ARM64", r["backend"])
+        # ARM64 assembly kernels on aarch64; the portable Rust path on other architectures.
+        arm = platform.machine().lower() in ("aarch64", "arm64")
+        self.assertIn("ARM64" if arm else "portable", r["backend"])
         self.assertEqual(r["method_version"], "atlas-research/1")
         d = r["devices"][0]
         s = d["signal"]

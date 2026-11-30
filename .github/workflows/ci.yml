@@ -28,6 +28,10 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: android-actions/setup-android@v3
+        with:
+          # The action's default list includes the retired 'tools' package, which current
+          # cmdline-tools no longer provide. Gradle downloads the SDK 37 platform on demand.
+          packages: 'platform-tools'
       - uses: gradle/actions/setup-gradle@v4
       - name: Unit and screenshot tests
         run: ./gradlew --no-daemon :app:verifyRoborazziDebug

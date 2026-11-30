@@ -1,3 +1,4 @@
+import platform
 import tempfile
 import unittest
 from pathlib import Path
@@ -29,7 +30,9 @@ class NativeWorkbenchTests(unittest.TestCase):
             app=Atlas(Path(tmp)/'db')
             text='12:00:01 AA:BB:CC:DD:EE:FF -60 020106\n12:00:00 AA:BB:CC:DD:EE:FF -40 020106'
             result=import_text(app,text,'fixture')
-            self.assertEqual(result['decoder'],'ARM64 assembly')
+            # The native engine uses ARM64 assembly on aarch64 and a portable Rust decoder elsewhere.
+            expected='ARM64 assembly' if platform.machine().lower() in ('aarch64','arm64') else 'Rust portable'
+            self.assertEqual(result['decoder'],expected)
             analysis=history(app,'aa:bb:cc:dd:ee:ff')
             self.assertEqual(analysis['mean_rssi'],-50)
             self.assertLess(analysis['points'][0]['time_ms'],analysis['points'][1]['time_ms'])
