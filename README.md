@@ -43,7 +43,7 @@ Atlas checks Wi-Fi link information every two seconds and refreshes the visible 
 
 The map defaults to **Current Wi-Fi**. Select an earlier context to inspect history; historical results are labeled and never presented as current reachability. Target addresses and device metadata are unique within their context, so `192.168.1.20` on one network does not inherit another network's identity or history. Existing pre-context observations are retained under **Earlier observations (network unknown)**. A full legacy inventory does not consume the new context's 64-target allowance.
 
-Android currently withholds SSID/BSSID information. Without a fresh optional user-supplied status hint (documented below), two Wi-Fi networks exposing identical visible address/subnet fields cannot be distinguished reliably. Use **Start fresh network context** in that case; it preserves history and rediscovers the current subnet. A DHCP address change can also create a new context. Contexts describe observation visits, not verified SSID identities. A disconnect hides previous local network targets; imported BLE and external sensor observations retain their separate provenance.
+In the recorded phone environment, Android withheld SSID/BSSID information. Without a fresh optional user-supplied status hint (documented below), two Wi-Fi networks exposing identical visible address/subnet fields cannot be distinguished reliably. Use **Start fresh network context** in that case; it preserves history and rediscovers the current subnet. A DHCP address change can also create a new context. Contexts describe observation visits, not verified SSID identities. A disconnect hides previous local network targets; imported BLE and external sensor observations retain their separate provenance.
 
 The default workspace visualizes local IP observations, imported BLE addresses, and external sensor reports. Search by address, label, model or service; filter IP/BLE nodes; zoom, pan, and select nodes with touch, mouse or keyboard. Maps are paginated to 36 device nodes per page, plus their observer nodes. The inspector shows evidence, timestamps, identity snapshots and recent changes, and can download a device report.
 
@@ -155,7 +155,7 @@ NODE_PATH=/tmp/atlas-gui-check/node_modules node tests/gui_research.cjs
 NODE_PATH=/tmp/atlas-gui-check/node_modules node tests/gui_evidence.cjs
 ```
 
-The fixture binds to `127.0.0.1:8877`. Override `ATLAS_TEST_PORT` for the fixture and `ATLAS_TEST_URL` for the DOM harness if necessary. The harness exercises map selection/search, workspace navigation, session replay, packet filtering, alert acknowledgement, sensor create/revoke and health. It checks script behavior, not layout. Chromium was attempted in this PRoot environment but exited before opening a page, so visual browser verification remains unavailable here.
+The fixture binds to `127.0.0.1:8877`. Override `ATLAS_TEST_PORT` for the fixture and `ATLAS_TEST_URL` for the DOM harness if necessary. The harness exercises map selection/search, workspace navigation, session replay, packet filtering, alert acknowledgement, sensor create/revoke and health. It checks script behavior, not layout. In the recorded PRoot run, Chromium exited before opening a page, so that run did not verify the visual layout.
 
 ## Observer evidence, retention and exports
 

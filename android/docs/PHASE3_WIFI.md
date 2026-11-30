@@ -1,5 +1,8 @@
 # Phase 3 Wi-Fi surveying contract
 
+Historical Phase 3 record. Validation and device observations below apply to
+the build and run described here; see [documentation status](README.md).
+
 Phase 2 preserved locally in Git commit `bd8b56f`. Scope is permitted Wi-Fi
 surveying and connection diagnostics in the existing app, not changes to Wi-Fi
 connections, hardware settings or other radio collectors. Existing BLE code and

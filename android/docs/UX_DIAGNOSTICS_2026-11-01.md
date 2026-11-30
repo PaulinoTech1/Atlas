@@ -1,5 +1,8 @@
 # Atlas RF UI and diagnostic codes — 2026-11-01
 
+Historical November 1 UI review. The implementation and diagnostic observations
+below apply to that source revision; see [documentation status](README.md).
+
 ## Scope and assumptions
 
 The existing Compose navigation, radio controls, and saved telemetry schema remain in place. The overview now labels each radio's readiness before its technical fields, and the session banner distinguishes idle from active collection. Every existing UI error surface for capability checks, BLE, GATT, Wi-Fi, cellular, NFC, and storage now presents a diagnostic card with a visible Atlas code, a recovery step, and expandable reported detail. Wi-Fi and cellular request statuses that indicate a delay or failure also use cards. Codes do not imply that Android supplied a numeric status unless the code contains `OS-<number>`.

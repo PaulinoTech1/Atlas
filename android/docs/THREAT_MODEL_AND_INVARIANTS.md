@@ -1,5 +1,9 @@
 # Atlas Formal Threat Model, Security Invariants & Assurance Matrix
 
+Historical assurance snapshot, last verified on 2026-11-28. The matrix records
+the controls and evidence available in that run. It does not certify later
+source revisions or a new APK; repeat the checks before relying on those claims.
+
 - **Application:** `com.example.atlas` (`0.7.0-preview`, `minSdk 31`, `targetSdk 37`)
 - **Primary Reference Hardware:** Google Pixel 10 Pro XL (`mustang`, Tensor G5, Titan M2 StrongBox KeyMint v300, SoC TEE KeyMint v500, Android 17)
 - **Last Verified:** 2026-11-28

@@ -1,5 +1,10 @@
 # Atlas RF migration audit and Phase 1 contract
 
+Historical Phase 0/1 baseline. The repository now contains Android, Python,
+Rust, and browser source, and the Android app has progressed beyond the Compose
+template described below. The inventory and source-absence statements apply to
+the checkout at the audit date.
+
 Audit date: 2026-11-01. Scope: this Android Studio workspace, including source,
 resources, tests, build configuration, and wrapper. Generated Gradle/IDE caches
 are not application source. Original template preserved in Git commit `dcb39bb`.

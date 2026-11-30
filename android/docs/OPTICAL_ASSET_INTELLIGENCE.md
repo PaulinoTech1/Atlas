@@ -1,5 +1,8 @@
 # Atlas Optical Asset Intelligence (OAI) — Architecture, Assurance & Hardware Report
 
+Historical feature and validation record. Assurance and device results below
+apply to the build and run described here; see [documentation status](README.md).
+
 - **Package:** `com.example.atlas.acquisition.optical` + `com.example.atlas.ui.OpticalIntelligenceScreen`
 - **Target Device:** Google Pixel 10 Pro XL (`mustang`, Tensor G5, Titan M2 StrongBox, Android 17 / API 37, unrooted, locked bootloader)
 - **Operating Posture:** 100% offline core workflow; zero mandatory cloud services, zero WebViews, zero raw image persistence by default.

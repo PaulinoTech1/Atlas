@@ -1,5 +1,8 @@
 ﻿# Atlas RF usable preview - 0.6.1-preview
 
+Historical 0.6.1-preview run. The installed-build and permission statements below
+describe that run; the current source declares 0.7.0-preview.
+
 Status: installed and launched on the Pixel 10 Pro XL. High confidence for the
 observed preview delivery/navigation/storage behavior; remaining radio validation
 limits are explicitly shown in Project. This is a development/debug build, not
@@ -15,7 +18,7 @@ redacted JSON export first, followed by retention controls. Project lists unfini
 NFC, GATT/LTE/dual-SIM validation and external instruments without pretending these
 are verified capabilities.
 
-Nearby devices access is currently denied by Android, including its USER_FIXED
+Nearby devices access was denied by Android during this run, including its USER_FIXED
 state for BLUETOOTH_CONNECT after repeat denial testing. The Bluetooth screen's
 App permission settings button is the normal user recovery path. Atlas displays
 explicit instructions when Android no longer offers a prompt. No shell permission

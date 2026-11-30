@@ -1,5 +1,8 @@
 # Wi-Fi device discovery
 
+Feature contract and historical validation record. Test and device results
+below apply to the recorded build; see [documentation status](README.md).
+
 The Wi-Fi screen offers an explicitly started, authorization-gated check of the directly connected private IPv4 subnet. It accepts only a /24 to /30 network, excludes this phone and the network/broadcast addresses, and checks at most 253 other addresses. The app attempts TCP connections to ports 80, 443, 22, 445, and 8080 through the Wi-Fi network's socket factory. It uses at most 16 workers and a 350 ms timeout per connection, with a 60-second overall limit. The same run also performs a bounded service browse. Results stay in memory; leaving Wi-Fi or the app stops the operation.
 
 Atlas also browses nine common DNS-SD/mDNS service types for six seconds on the selected Wi-Fi network. A resolved service within the bounded subnet can add an address even when the TCP ports do not respond. It can provide an advertised service name and, on Android 16 or later, a resolved mDNS hostname. Atlas labels roles from the advertised service type: printing, media receiver, file sharing, workstation, remote shell, or web service. These are **service claims**, not verified hardware types or ownership. Atlas does not infer a printer or computer solely from an open TCP port.
@@ -28,4 +31,4 @@ After the final name-sanitization edit, the offline debug unit tests, debug and 
 
 ## Release boundary
 
-This feature reports bounded observations, not a complete client inventory or a verified device model. The API 37 Pixel/home-LAN path has positive and negative physical evidence above. A general Android release still needs Android 12-16 device checks, more than one router/network configuration, battery/long-run measurements, and an app release signing decision. The assembled release APK is currently unsigned; Atlas's version remains `0.7.0-preview`. Those are release holds, not evidence that the feature's Pixel path failed.
+This feature reports bounded observations, not a complete client inventory or a verified device model. The API 37 Pixel/home-LAN path has positive and negative physical evidence above. A general Android release still needs Android 12-16 device checks, more than one router/network configuration, battery/long-run measurements, and an app release signing decision. At the time of this report, the assembled release APK was unsigned and Atlas's version was `0.7.0-preview`. Those were release holds, not evidence that the feature's Pixel path failed.

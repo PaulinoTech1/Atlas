@@ -16,6 +16,8 @@ The current source is version **0.7.0-preview**. Persistent **Overview**, **Hist
 future work honestly. The Atlas launcher icon replaces the Android template icon.
 The [usable-preview report](docs/USABLE_PREVIEW.md) records an older
 `0.6.1-preview` run. Its results do not validate this version.
+The [documentation status index](docs/README.md) identifies other historical
+reports whose build, device, and dependency results apply to their recorded runs.
 
 Phase 6 adds explicit local saves to Room, searchable/paged history, DataStore
 retention preferences and versioned JSON exports through Android's file picker.
@@ -54,7 +56,9 @@ Permissions, collection, saves and exports are initiated by user action.
 - [WiFiman cellular API findings](docs/WIFIMAN_CELLULAR_COMPARISON.md)
 - [Phase 6 storage/export contract, schema and validation](docs/PHASE6_STORAGE.md)
 
-Use the installed Android Studio JDK 25 and SDK 37. From PowerShell:
+Install SDK 37 and use the Gradle wrapper with a compatible JDK. The recorded
+local build used Android Studio JBR 25. From PowerShell, adjust `JAVA_HOME` for
+the machine in use:
 
 ```powershell
 $env:JAVA_HOME = 'C:/Program Files/Android/Android Studio/jbr'

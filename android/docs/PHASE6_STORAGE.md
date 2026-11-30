@@ -1,5 +1,8 @@
 ﻿# Phase 6 - telemetry and storage
 
+Historical Phase 6 record. The implementation and validation status below
+applies to the build and run described here; see [documentation status](README.md).
+
 Status: IMPLEMENTED AND VALIDATED for the explicit-save workflow below.
 Confidence: high for build/storage/JSON behavior and the cellular-to-storage-to-SAF
 path observed on the Pixel. This is not full migration or four-radio acceptance.

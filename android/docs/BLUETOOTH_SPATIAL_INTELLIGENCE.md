@@ -1,5 +1,8 @@
 # Atlas Bluetooth Spatial Intelligence (BSI) — Architecture, Math & Validation Report
 
+Historical feature and validation record. Assurance and device results below
+apply to the build and run described here; see [documentation status](README.md).
+
 - **Package:** `com.example.atlas.acquisition.bluetooth.spatial` + `com.example.atlas.ui.BluetoothSpatialPanel` (integrated directly into `BluetoothScreen`)
 - **Target Device:** Google Pixel 10 Pro XL (`mustang`, Tensor G5, Android 17 / API 37, unrooted, locked bootloader)
 - **Operating Posture:** Foreground, operator-controlled, 100% offline core localization & replay for explicitly authorized test equipment. Zero covert tracking, zero address-randomization bypasses, zero fabricated precision.

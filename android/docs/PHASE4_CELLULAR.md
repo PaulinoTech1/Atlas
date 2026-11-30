@@ -1,5 +1,9 @@
 # Phase 4 cellular contract
 
+Historical Phase 4 record. The no-Internet statement below describes the
+earlier manifest; the current Android manifest declares `INTERNET`. Validation
+results apply to the device and build used for this phase.
+
 Phase 3 preserved in local commit `f1241f5`. Goal: explicit foreground LTE/NR
 diagnostics, reported cells/neighbors, service/registration and per-subscription
 callbacks using public APIs. No radio/network setting changes, calls, SMS,

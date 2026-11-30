@@ -1,5 +1,10 @@
 # Atlas RF app review — 2026-11-01
 
+Historical device review. The results and source-availability statements below
+describe the November 1 checkout and installed build. The repository now also
+contains Python and Rust components; use the current Android source and README
+for present behavior.
+
 Target: connected stock Pixel 10 Pro XL, Android 17, installed Atlas RF 0.7.0-preview (version code 3). This is a debug build review, not release certification. No root, system setting change, app-data clear, or uninstall was used. Both APKs were upgraded with `adb install -r`.
 
 ## Assessment
