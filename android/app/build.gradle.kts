@@ -5,13 +5,13 @@ plugins {
 }
 
 android {
-    namespace = "com.example.atlas"
+    namespace = "dev.paulinotech.atlas"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.example.atlas"
+        applicationId = "dev.paulinotech.atlas"
         minSdk = 31
         targetSdk = 37
         val previewVersion = "0.7.0-preview"

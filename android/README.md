@@ -80,7 +80,7 @@ BLE acquisition tests are opt-in, require Nearby devices/precise location grants
 through normal system dialogs and already-enabled Bluetooth/location services:
 
 ```powershell
-./gradlew.bat :app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=com.example.atlas.BlePhysicalInstrumentedTest' '-Pandroid.testInstrumentationRunnerArguments.atlas.bleHardware=true'
+./gradlew.bat :app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=dev.paulinotech.atlas.BlePhysicalInstrumentedTest' '-Pandroid.testInstrumentationRunnerArguments.atlas.bleHardware=true'
 ```
 
 This test passively observes advertisements and checks cleanup; it never connects
@@ -91,14 +91,14 @@ Wi-Fi/location services. It uses normal app permission dialogs and two spaced
 scan requests, without changing connections or disabling throttling:
 
 ```powershell
-./gradlew.bat :app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=com.example.atlas.WifiPhysicalInstrumentedTest' '-Pandroid.testInstrumentationRunnerArguments.atlas.wifiHardware=true'
+./gradlew.bat :app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=dev.paulinotech.atlas.WifiPhysicalInstrumentedTest' '-Pandroid.testInstrumentationRunnerArguments.atlas.wifiHardware=true'
 ```
 
 Cellular physical testing is separately opt-in, using normal phone-status and
 precise-location permission dialogs. It does not change network/SIM/radio modes:
 
 ```powershell
-./gradlew.bat :app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=com.example.atlas.CellularPhysicalInstrumentedTest' '-Pandroid.testInstrumentationRunnerArguments.atlas.cellularHardware=true'
+./gradlew.bat :app:connectedDebugAndroidTest '-Pandroid.testInstrumentationRunnerArguments.class=dev.paulinotech.atlas.CellularPhysicalInstrumentedTest' '-Pandroid.testInstrumentationRunnerArguments.atlas.cellularHardware=true'
 ```
 
 APK: `app/build/outputs/apk/debug/app-debug.apk` (development/debug signing).

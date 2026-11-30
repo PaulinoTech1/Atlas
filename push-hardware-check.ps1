@@ -8,7 +8,7 @@ $sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
 $adb = Join-Path $sdk 'platform-tools\adb.exe'
 $apksigner = Join-Path $sdk 'build-tools\36.0.0\apksigner.bat'
 $aapt = Join-Path $sdk 'build-tools\36.0.0\aapt.exe'
-$package = 'com.example.atlas'
+$package = 'dev.paulinotech.atlas'
 $apk = Join-Path $PSScriptRoot 'android\app\build\outputs\apk\debug\app-debug.apk'
 $evidence = Join-Path $PSScriptRoot ('hardware-check-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 New-Item -ItemType Directory -Path $evidence | Out-Null
@@ -59,18 +59,26 @@ $badging = & $aapt dump badging $apk
 if ($LASTEXITCODE -ne 0 -or !($badging | Select-String -SimpleMatch "package: name='$package'")) {
     throw "Built APK is not $package."
 }
-$installedPath = (Invoke-Adb shell pm path $package | Select-Object -First 1 | Out-String).Trim()
-if (!$installedPath.StartsWith('package:')) { throw "Installed $package was not found; no install attempted." }
-$installedApk = Join-Path $evidence 'installed-base.apk'
-Invoke-Adb pull $installedPath.Substring(8) $installedApk | Out-Null
-$installedSigner = Get-SignerDigest $installedApk
-if (!$installedSigner) { throw 'Cannot verify the installed APK signer.' }
-$signerMismatch = $localSigner -ne $installedSigner
-if ($signerMismatch -and !$CleanReplace) {
-    throw "Signer mismatch; no install attempted. Local=$localSigner Installed=$installedSigner. Evidence: $evidence"
+# `pm path` exits 1 when the package is absent, so query it without Invoke-Adb's exit-code check.
+$installedPath = (& $adb -s $Serial shell pm path $package 2>$null | Select-Object -First 1 | Out-String).Trim()
+$firstInstall = !$installedPath.StartsWith('package:')
+$signerMismatch = $false
+if ($firstInstall) {
+    Write-Host "$package is not installed yet; performing a first install (no existing data at risk)."
+} else {
+    $installedApk = Join-Path $evidence 'installed-base.apk'
+    Invoke-Adb pull $installedPath.Substring(8) $installedApk | Out-Null
+    $installedSigner = Get-SignerDigest $installedApk
+    if (!$installedSigner) { throw 'Cannot verify the installed APK signer.' }
+    $signerMismatch = $localSigner -ne $installedSigner
+    if ($signerMismatch -and !$CleanReplace) {
+        throw "Signer mismatch; no install attempted. Local=$localSigner Installed=$installedSigner. Evidence: $evidence"
+    }
 }
 
-if ($signerMismatch) {
+if ($firstInstall) {
+    Invoke-Adb install $apk | Out-Null
+} elseif ($signerMismatch) {
     Write-Host "Removing $package and its local data before installing the verified APK."
     Invoke-Adb uninstall $package | Out-Null
     try {
