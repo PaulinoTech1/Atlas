@@ -55,6 +55,11 @@ Permissions, collection, saves and exports are initiated by user action.
 - [Phase 8 validation and acceptance matrix](docs/PHASE8_VALIDATION.md)
 - [WiFiman cellular API findings](docs/WIFIMAN_CELLULAR_COMPARISON.md)
 - [Phase 6 storage/export contract, schema and validation](docs/PHASE6_STORAGE.md)
+- [Architecture, module layout and dependency cycles](docs/ARCHITECTURE.md)
+- [Permissions and the feature behind each one](docs/PERMISSIONS.md)
+- [Decision records](docs/adr/)
+- [Investigation: post-lock bytes and repeated-save rows](docs/investigations/2026-11-30-lock-bytes-and-repeat-save.md)
+- [Releasing](docs/RELEASING.md)
 
 Install SDK 37 and use the Gradle wrapper with a compatible JDK. The recorded
 local build used Android Studio JBR 25. From PowerShell, adjust `JAVA_HOME` for
