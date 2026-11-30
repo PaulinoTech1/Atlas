@@ -7,3 +7,20 @@ native/target/
 *.status.json
 *.wifi-context.json
 .idea/
+
+# Local Gradle distribution, caches and emulator state used by build-local.ps1
+.build-gradle/
+.gradle/
+.android-user/
+
+# Device evidence, recovery snapshots and test artifacts. They hold APKs, screenshots
+# and telemetry from a real phone, so they stay on this machine and are never published.
+hardware-check-*/
+local-backup-*/
+artifacts/
+.atlas-download-manifest.json
+
+# Release signing material (see docs/RELEASING.md)
+keystore.properties
+*.jks
+*.keystore
