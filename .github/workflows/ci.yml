@@ -36,9 +36,9 @@ jobs:
       - name: Unit and screenshot tests
         run: ./gradlew --no-daemon :app:verifyRoborazziDebug
       - name: Android lint
-        run: ./gradlew --no-daemon :app:lintDebug
+        run: ./gradlew --no-daemon :app:lintDebug :core:lintDebug
       - name: detekt (fails on findings not in the baseline)
-        run: ./gradlew --no-daemon :app:detekt
+        run: ./gradlew --no-daemon :app:detekt :core:detekt
       - name: Build app and instrumented-test APKs
         run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Upload reports
@@ -48,6 +48,7 @@ jobs:
           name: android-reports
           path: |
             android/app/build/reports/
+            android/core/build/reports/
             android/app/build/outputs/roborazzi/
             android/app/build/test-results/
           if-no-files-found: ignore

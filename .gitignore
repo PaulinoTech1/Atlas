@@ -21,7 +21,7 @@ local-backup-*/
 artifacts/
 .atlas-download-manifest.json
 
-# Release signing material (see docs/RELEASING.md)
+# Release signing material (see android/docs/RELEASING.md)
 keystore.properties
 *.jks
 *.keystore
