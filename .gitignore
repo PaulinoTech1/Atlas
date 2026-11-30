@@ -16,6 +16,7 @@ native/target/
 # Device evidence, recovery snapshots and test artifacts. They hold APKs, screenshots
 # and telemetry from a real phone, so they stay on this machine and are never published.
 hardware-check-*/
+device-tests-*/
 local-backup-*/
 artifacts/
 .atlas-download-manifest.json
