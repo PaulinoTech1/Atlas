@@ -129,16 +129,23 @@ class CellularPhysicalInstrumentedTest {
         assertNull(vm.state.value.error)
         compose.onNodeWithTag("nav-dashboard").performClick(); click("History")
         compose.waitUntil(5000) { !vm.state.value.busy }
-        click("Save session measurements")
-        compose.waitUntil(10000) { !vm.state.value.busy && vm.state.value.message?.startsWith("Save finished") == true }
-        assertNull(vm.state.value.error)
-        val count = vm.state.value.count
-        assertTrue("Real cellular reports were not persisted", count > 0)
-        click("Save session measurements")
-        compose.waitUntil(10000) { !vm.state.value.busy && vm.state.value.message?.startsWith("Save finished") == true }
-        assertNull(vm.state.value.error)
-        assertEquals("Repeated saves must not duplicate observations", count, vm.state.value.count)
         val repository = TelemetryRepository.get(InstrumentationRegistry.getInstrumentation().targetContext)
+        // Count rows with a direct query. TelemetryUiState.count is fed by a Room Flow that is
+        // re-queried asynchronously after the transaction commits, so reading it right after
+        // "Save finished" can return the total from before the save.
+        fun storedRows() = runBlocking { repository.dao.totalCount() }
+        val before = storedRows()
+        click("Save session measurements")
+        compose.waitUntil(10000) { !vm.state.value.busy && vm.state.value.message?.startsWith("Save finished") == true }
+        assertNull(vm.state.value.error)
+        val count = storedRows()
+        assertTrue("Real cellular reports were not persisted", count > before)
+        click("Save session measurements")
+        compose.waitUntil(10000) { !vm.state.value.busy && vm.state.value.message?.startsWith("Save finished") == true }
+        assertNull(vm.state.value.error)
+        assertTrue("Second save must insert nothing, got: ${vm.state.value.message}",
+            vm.state.value.message!!.startsWith("Save finished: 0 new records"))
+        assertEquals("Repeated saves must not duplicate observations", count, storedRows())
         val saved = runBlocking { repository.dao.exportRows() }
         assertTrue(saved.any { it.radioType == "CELLULAR" && it.value != null && it.measurementType.startsWith("NR") })
         assertTrue(saved.all { it.value != null || it.collectionStatus == "UNAVAILABLE" })

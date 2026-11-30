@@ -552,10 +552,11 @@ object NetOpsNetworkEngine {
                 val msg = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\nST: ssdp:all\r\n\r\n".toByteArray()
                 val group = InetAddress.getByName("239.255.255.250")
                 val outPkt = DatagramPacket(msg, msg.size, group, 1900)
-                // Second lock check immediately before transmit!
                 if (abortedByLock.get() || Thread.currentThread().isInterrupted) return false
-                AtlasSecurityGuards.assertNetworkAllowed("Local SSDP M-SEARCH Send")
-                if (sendPacket != null) sendPacket(sock, outPkt) else sock.send(outPkt)
+                // Check and send under the transmit gate so the lock cannot engage between them.
+                AtlasSecurityGuards.transmitGuarded("Local SSDP M-SEARCH Send") {
+                    if (sendPacket != null) sendPacket(sock, outPkt) else sock.send(outPkt)
+                }
                 val end = System.currentTimeMillis() + (durationMs - 400L).coerceAtLeast(1000L)
                 val buf = ByteArray(2048)
                 while (System.currentTimeMillis() < end && !abortedByLock.get() && !AtlasSecurityGuards.isAirGapEnabled() && !Thread.currentThread().isInterrupted) {
@@ -680,8 +681,9 @@ object NetOpsNetworkEngine {
                 targets.forEach { bcast ->
                     AtlasSecurityGuards.assertNetworkAllowed("Wake-on-LAN Broadcast")
                     val addr = InetAddress.getByName(bcast)
-                    AtlasSecurityGuards.assertNetworkAllowed("Wake-on-LAN Broadcast")
-                    sock.send(DatagramPacket(magic, magic.size, addr, port))
+                    AtlasSecurityGuards.transmitGuarded("Wake-on-LAN Broadcast") {
+                        sock.send(DatagramPacket(magic, magic.size, addr, port))
+                    }
                 }
             }
             "Sent 102-byte WoL magic packet for ${NetOpsCalculators.convertMac(macInput).colonFormat} → ${targets.joinToString(" & ")} (UDP/$port)."
@@ -733,8 +735,9 @@ object NetOpsNetworkEngine {
                     val nonce = ByteArray(4)
                     java.security.SecureRandom().nextBytes(nonce)
                     System.arraycopy(nonce, 0, request, 44, 4)
-                    AtlasSecurityGuards.assertNetworkAllowed("NTP Clock-Drift Check")
-                    sock.send(DatagramPacket(request, request.size, addr, 123))
+                    AtlasSecurityGuards.transmitGuarded("NTP Clock-Drift Check") {
+                        sock.send(DatagramPacket(request, request.size, addr, 123))
+                    }
                     val response = ByteArray(512)
                     val packet = DatagramPacket(response, response.size)
                     sock.receive(packet)

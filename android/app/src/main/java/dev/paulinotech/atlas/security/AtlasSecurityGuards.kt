@@ -91,10 +91,54 @@ object AtlasSecurityGuards {
     @Synchronized
     fun activeSecureWindowTokens(): Set<String> = secureWindowTokens.toSet()
 
+    /**
+     * Makes "check the lock, then transmit" atomic with respect to [setAirGapMode].
+     *
+     * Without it a sender can pass [assertNetworkAllowed], the lock engages and records its
+     * UID TX baseline, and the packet then leaves after the baseline. That is how a single
+     * 122-byte SSDP M-SEARCH (94-byte payload + UDP + IPv4 headers) could appear after the lock.
+     * Senders hold the read lock across the check and one short send; enabling the lock takes
+     * the write lock, so in-flight sends finish first and every later send is refused.
+     */
+    private val transmitGate = java.util.concurrent.locks.ReentrantReadWriteLock()
+
+    /**
+     * Runs [send] only if App TX/Net Lock is off, and keeps the lock from engaging until it returns.
+     * Use it for a single short, non-blocking transmission such as one UDP datagram. Do not wrap a
+     * blocking connect or read: enabling the lock waits for the gate and may run on the UI thread.
+     */
+    fun <T> transmitGuarded(feature: String, send: () -> T): T {
+        val gate = transmitGate.readLock()
+        gate.lock()
+        try {
+            assertNetworkAllowed(feature)
+            return send()
+        } finally {
+            gate.unlock()
+        }
+    }
+
     fun setAirGapMode(enabled: Boolean) {
         if (_airGapMode.value != enabled) {
-            _airGapMode.value = enabled
-            lockBaselineUidTxBytes = if (enabled) readCurrentUidTxBytes() else TrafficStats.UNSUPPORTED.toLong()
+            if (enabled && transmitGate.readHoldCount > 0) {
+                // Called from inside this thread's own guarded send. A read lock cannot be upgraded,
+                // so waiting would deadlock; that send has already happened, so flip immediately.
+                _airGapMode.value = true
+                lockBaselineUidTxBytes = readCurrentUidTxBytes()
+            } else if (enabled) {
+                // Wait for in-flight guarded sends, then flip the flag and take the baseline together.
+                val gate = transmitGate.writeLock()
+                gate.lock()
+                try {
+                    _airGapMode.value = true
+                    lockBaselineUidTxBytes = readCurrentUidTxBytes()
+                } finally {
+                    gate.unlock()
+                }
+            } else {
+                _airGapMode.value = false
+                lockBaselineUidTxBytes = TrafficStats.UNSUPPORTED.toLong()
+            }
             if (enabled) {
                 airGapEnabledListeners.forEach { listener ->
                     try { listener() } catch (_: Exception) { }
